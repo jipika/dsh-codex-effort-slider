@@ -1,0 +1,7 @@
+- insert:
+    - id: dsh-codex-reasoning-effort-slider
+      name: '@local/dsh-codex-reasoning-effort-slider'
+      config:
+        # 子代理最高推理强度：off / minimal / low / medium / high / xhigh / max / ultra
+        # ultra = 不限制（默认）。也可在 设置 → 插件 里改。
+        subagentMaxEffort: ultra
