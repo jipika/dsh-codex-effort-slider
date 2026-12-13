@@ -24,7 +24,7 @@
     "test/"
   ],
   "peerDependencies": {
-    "@deepseek-ai/dsh": ">=0.2.1-rc.2 <0.3.0",
+    "@deepseek-ai/dsh": ">=0.2.1-rc.2 <1.0.0",
     "@deepseek-ai/schemastery": "^3.18.1"
   },
   "dsh": {
@@ -42,7 +42,7 @@
     }
   },
   "engines": {
-    "dsh": ">=0.2.1-rc.2 <0.3.0"
+    "dsh": ">=0.2.1-rc.2 <1.0.0"
   },
   "scripts": {
     "test": "node test/model-key.mjs && node test/provider-label.mjs && node test/family-key.mjs && node test/same-model.mjs"

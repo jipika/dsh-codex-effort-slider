@@ -567,7 +567,7 @@ window.__ModuleLoader__.load({
     }
     // 单例空快照：useSyncExternalStore 要求 getSnapshot 引用稳定，否则无限重渲染。
     const EMPTY_DIRECTORY_SNAPSHOT = Object.freeze({ groups: [], current: null, pending: null });
-    function Selector({ directory, load, select, available, locked, t }) {
+    function Selector({ directory, load, select, available, locked, t, sessionId, useProjection, useSession, useSessions, teamControls }) {
       const state = useSyncExternalStore(fn => directory.subscribe(fn), () => directory.getSnapshot());
       const [open, setOpen] = useState(false);
       const [present, setPresent] = useState(false);
@@ -592,6 +592,14 @@ window.__ModuleLoader__.load({
       const searchRef = useRef(null);
       const [hiddenModels, setHiddenModels] = useState([]);
       const [busy, setBusy] = useState(false);
+      // ── 智能体团队协作：无 UI（用户定稿「就默认开启，去掉图标」）。
+      // 默认开启主路径在宿主：agent-team 配 defaultEnabled:true，会话创建即写入。
+      // 这里只留一次性兜底：根会话投影就绪、从未显式选择过（enabled:false 且零任务）
+      // 时补一次 setEnabled(true)；子会话不碰（官方双判据 addressed + listed）。
+      const teamMode = useProjection ? useProjection('agentTeam') : undefined;
+      const addressedChild = useSession ? useSession(snapshot => snapshot.subagent !== null) : false;
+      const listedChild = useSessions ? useSessions(state => state.byId[sessionId]?.origin === 'subagent') : false;
+      const teamReady = Boolean(teamControls) && !addressedChild && !listedChild && teamMode !== undefined;
       // 弹窗由 align() 算出：视口内的 left/bottom 与可用最大高度（portal 到 body 后
       // 不再继承 root 上的 CSS 变量，所以位置与高度都走 inline style）。
       const [layout, setLayout] = useState({ left: 12, bottom: 60, maxH: 480, width: 272 });
@@ -640,6 +648,18 @@ window.__ModuleLoader__.load({
         loadCodexHiddenModels().then(models => { if (alive) setHiddenModels(models); });
         return () => { alive = false; };
       }, [open]);
+      // 客户端兜底：宿主 agent-team 已配 defaultEnabled:true（agent/created 时写入，
+      // 早于第一轮组装），正常到不了这里；只兜「配置生效前就已激活、还没发过消息」
+      // 的根会话。一次性闩：无论成败只试一次 —— 用户随后显式关闭（投影同样是
+      // enabled:false + 零任务，客户端无法与默认态区分）不会被再次强行打开。
+      const teamAutoRef = useRef(false);
+      useEffect(() => {
+        if (!teamReady || !teamControls || teamAutoRef.current) return;
+        if (teamMode.enabled !== false) { teamAutoRef.current = true; return; }
+        if (Array.isArray(teamMode.tasks) && teamMode.tasks.length > 0) { teamAutoRef.current = true; return; }
+        teamAutoRef.current = true;
+        void teamControls.set(true).catch(() => { /* 失败静默：不影响选择器本身 */ });
+      }, [teamReady, teamMode, teamControls]);
       // 分类方式在设置里被改掉（或搜索把当前组过滤掉）时，二级面板的锚点会失效：
       // 退回到模型列表，避免停在一个空面板上。
       useEffect(() => {
@@ -1165,6 +1185,13 @@ window.__ModuleLoader__.load({
             h('div', { className: 'dsh-codex-reasoning-effort-slider-sparks' }, h('canvas', { ref: canvasRef, className: 'dsh-codex-reasoning-effort-slider-particles', width: 496, height: 52 })),
             h('div', { className: 'dsh-codex-reasoning-effort-slider-knob' }), h('canvas', { ref: burstRef, className: 'dsh-codex-reasoning-effort-slider-burst', width: 144, height: 144 }))
               : h('div', { className: 'dsh-codex-reasoning-effort-slider-noeffort' }, t('unsupported'))),
+          // conversation.input.model.options 只在 children 表里声明、**不渲染**：
+          // 声明是给第三方探测用的（dsh-codex-subscription 3.2.x 的
+          // registerLegacyModelPicker 看到席位 children 带 options 槽就会把它的
+          // 「速度/输出详略」行注册进来，指望席位像官方 ModelSelect 一样渲染）。
+          // 本插件是紧凑自绘面板，没有那些行的位置；渲染会把它们叠在滑块上
+          // （2026-11-20 实测串台）。codex 的速度已有左上角闪电按钮覆盖，
+          // 输出详略在它自己的设置页可调，这里不承接。
 
           busy ? h('div', { className: 'dsh-codex-reasoning-effort-slider-sr', role: 'status' }, t('busy')) : null,
           status ? h('div', { className: 'dsh-codex-reasoning-effort-slider-status dsh-codex-reasoning-effort-slider-error', role: 'alert' },
@@ -1212,7 +1239,9 @@ window.__ModuleLoader__.load({
       // remote / remote.session 不是可选项：宿主 ModelDirectoryResolver 的方法是在
       // 「调用方 ctx」的 inject 守卫下执行的（service.ts: service methods run behind the
       // caller-ctx tracker），少声明一个就报 cannot get property "remote.session" without inject。
-      inject: ['slots', 'modelDirectories', 'sessions', 'locale', 'remote', 'remote.session', 'connection'],
+      // remote.agentTeams：团队默认开启兜底的命名空间（官方 ui-agent-team 同款声明），
+      // 未挂载时 seat inject 里 try/catch 兜住，选择器照常渲染。
+      inject: ['slots', 'modelDirectories', 'sessions', 'locale', 'remote', 'remote.session', 'remote.agentTeams', 'connection'],
       apply(ctx) {
         codexCtx = ctx;
         // 跨插件只读/写订阅插件的 preferences，不复制它的状态机。
@@ -1235,22 +1264,54 @@ window.__ModuleLoader__.load({
           // 同 priority 二次注册会抛错；-20 保证本插件 shadow 官方席位（最低者渲染），
           // 且压过 dsh-codex-subscription 的 -10 —— 那个插件同样注册本槽，-1 会被它遮住。
           priority: -20,
+          // 与官方 ModelSelect 同款嵌套子槽声明（rc.5 seat children 表）：
+          // 官方席位被 shadow 后其 children 声明不生效，这里自己声明，
+          // 否则贡献者往未声明槽注册会 throw。**两个子槽都只声明、不渲染**：
+          // 本插件是紧凑自绘面板（模型名/徽标走自绘 trigger，菜单没有附加行的位置）。
+          // 声明的作用是让第三方探测到「席位支持子槽」而不去抢整个席位 ——
+          // dsh-codex-subscription 3.2.x 看到 children.options 是 list 就只注册
+          // 菜单行（不渲染=不可见，正合需求；渲染会叠在滑块上，2026-11-20 实测串台），
+          // 看不到时会以 priority -1 注册整个 legacy 选择器来抢位。
+          children: {
+            'conversation.input.model.label': { kind: 'single', scope: 'session', inline: true },
+            'conversation.input.model.options': { kind: 'list', scope: 'session' }
+          },
           inject(sessionId) {
             // 宿主在 sessions.scope / binding 还没解析时会 throw（resolved no scope / no binding）。
             // 那个异常抛在注入回调里会打断整条注入链、把槽位让给官方 ModelSelect，所以兜住。
             // 注意 getSnapshot 必须返回稳定引用：每次 new 一个字面量会让 useSyncExternalStore
             // 认为状态一直在变，触发 React #185（Maximum update depth exceeded）。
             const available = ctx.sessions.subagentAddress(sessionId) === undefined;
+            // 团队默认开启兜底的写路径：与官方 mount.ts 的 selectTeamMode 相同 ——
+            // remote.agentTeams.setEnabled(sessionId, enabled)，ok 返回 null，否则返回错误文案。
+            // ⚠️ 必须走 ctx.remote.agentTeams 属性路径，不能 ctx.get('remote')?.agentTeams：
+            // cordis Service tracker 带 associate:'remote'，属性访问会转成
+            // `remote.agentTeams` 服务解析、吃调用方 inject 守卫；而 reflect.get('remote')
+            // 是「without the inject requirement」的旁路，从它上面拿子命名空间会绕过
+            // 声明检查（cordis reflect.ts / utils.ts createTraceable）。本插件 inject
+            // 已显式声明 remote.agentTeams，服务未挂载时这里 throw、由 catch 兜成 null。
+            let teamControls = null;
+            try {
+              const agentTeams = ctx.remote.agentTeams;
+              if (agentTeams && typeof agentTeams.setEnabled === 'function') {
+                teamControls = {
+                  set: async enabled => {
+                    const response = await agentTeams.setEnabled(sessionId, enabled);
+                    return response && response.ok ? null : (response?.error?.message || 'agentTeams.setEnabled failed');
+                  }
+                };
+              }
+            } catch (e) { /* remote.agentTeams 未就绪：跳过默认开启兜底 */ }
             try {
               const directory = ctx.modelDirectories.directoryFor(sessionId);
               return {
-                available, directory: directory.store,
+                available, directory: directory.store, teamControls,
                 load: () => { if (available) directory.load().catch(() => {}); },
                 select: selection => available ? directory.select(selection) : Promise.resolve(undefined)
               };
             } catch {
               return {
-                available: false,
+                available: false, teamControls,
                 directory: { subscribe: () => () => {}, getSnapshot: () => EMPTY_DIRECTORY_SNAPSHOT },
                 load: () => {},
                 select: () => Promise.resolve(undefined)
