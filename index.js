@@ -18,7 +18,7 @@
  * form row automatically (SettingsForms reads live plugin schemas) — no custom
  * RPC channel, no hand-written settings page.
  *
- * @module @local/dsh-codex-reasoning-effort-slider
+ * @module @jipika/dsh-codex-effort-slider
  */
 
 import z from '@deepseek-ai/schemastery'

@@ -1,9 +1,8 @@
 {
-  "name": "@local/dsh-codex-reasoning-effort-slider",
+  "name": "@jipika/dsh-codex-effort-slider",
   "version": "0.2.0",
   "author": "Nachoneko_miao",
   "description": "Codex 桌面版 1:1 推理强度滑块 + 模型选择器分类（供应商分类 / 模型去重分类，二级面板选供应商），H5 兼容；host 半提供子代理推理强度上限",
-  "private": true,
   "type": "module",
   "license": "MIT",
   "icon": "./icon.svg",
@@ -46,5 +45,10 @@
   },
   "scripts": {
     "test": "node test/model-key.mjs && node test/provider-label.mjs && node test/family-key.mjs && node test/same-model.mjs"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jipika/dsh-codex-effort-slider.git"
+  },
+  "homepage": "https://github.com/jipika/dsh-codex-effort-slider#readme"
 }

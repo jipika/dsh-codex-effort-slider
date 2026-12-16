@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/dsh-codex-reasoning-effort-slider',
+  id: '@jipika/dsh-codex-effort-slider',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
