@@ -17,13 +17,14 @@ const src = [
   grabFunction('normalizeEffortSetting'),
   grabFunction('normalizeDefaultSetting'),
   grabFunction('filterEffortsByCeiling'),
+  grabFunction('topVisibleEffort'),
   grabFunction('preferredEffortForModel'),
   grabFunction('normalizeOverrideMax'),
   grabFunction('normalizeOverrideDefault'),
   grabFunction('normalizeModelOverrides'),
   grabFunction('resolveEffectiveEffortPrefs'),
   grabFunction('EFFORT_SETTINGS_DEFAULT_FALLBACK'),
-  'return { EFFORT_ORDER, effortRank, normalizeEffortSetting, normalizeDefaultSetting, filterEffortsByCeiling, preferredEffortForModel, normalizeOverrideMax, normalizeOverrideDefault, normalizeModelOverrides, resolveEffectiveEffortPrefs };',
+  'return { EFFORT_ORDER, effortRank, normalizeEffortSetting, normalizeDefaultSetting, filterEffortsByCeiling, topVisibleEffort, preferredEffortForModel, normalizeOverrideMax, normalizeOverrideDefault, normalizeModelOverrides, resolveEffectiveEffortPrefs };',
 ].join('\n');
 const api = new Function(src)();
 
@@ -39,6 +40,12 @@ assert.deepEqual(ids(api.filterEffortsByCeiling(effortsOf(['off', 'low', 'high']
 // 未知/非标准档位 id：不误杀
 assert.deepEqual(ids(api.filterEffortsByCeiling(effortsOf(['turbo', 'high']), 'high')), ['high']);
 assert.deepEqual(ids(api.filterEffortsByCeiling(effortsOf(['turbo', 'max']), 'high')), []);
+
+// topVisibleEffort：上限过滤后最右端即为最高档特效触发档；单档/空档不触发
+assert.equal(api.topVisibleEffort(api.filterEffortsByCeiling(effortsOf(['low', 'medium', 'high', 'xhigh']), 'high'))?.id, 'high');
+assert.equal(api.topVisibleEffort(api.filterEffortsByCeiling(effortsOf(['low', 'medium', 'high', 'xhigh']), 'ultra'))?.id, 'xhigh');
+assert.equal(api.topVisibleEffort(api.filterEffortsByCeiling(effortsOf(['low', 'medium', 'high']), 'low')), undefined);
+assert.equal(api.topVisibleEffort([]), undefined);
 
 // preferredEffortForModel
 const dsModel = { id: 'ds', reasoning: { efforts: effortsOf(['low', 'high', 'max']), defaultEffort: 'high' } };

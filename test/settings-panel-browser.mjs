@@ -223,6 +223,8 @@ try {
   await page.waitForTimeout(250);
   const triggerText = await page.locator('.dsh-codex-reasoning-effort-slider-trigger').innerText();
   check(triggerText.includes('Medium'), `同时设默认 medium 和上限 high 时：触发器显示 Medium（默认档优先），实际=${triggerText}`);
+  const triggerMidNotUltra = await page.locator('.dsh-codex-reasoning-effort-slider-trigger').evaluate(el => !el.classList.contains('ultra'));
+  check(triggerMidNotUltra, '上限设为 high 但当前在非末档 Medium 时，不应带 ultra 最高档样式');
 
   // 改默认档为 model 后，已同步过的当前会话不被抢改（仍是 Medium）；
   // 另开一个全新 session-2（继承 max）验证「模型默认超上限 → 落到上限内 high」。
@@ -247,12 +249,16 @@ try {
   await page.waitForTimeout(250);
   const triggerText2 = await page.locator('.dsh-codex-reasoning-effort-slider-trigger').innerText();
   check(triggerText2.includes('High'), `全新会话默认档跟随模型（默认 max）且上限 high 时：落到上限内 High，实际=${triggerText2}`);
+  const triggerUltraCapped = await page.locator('.dsh-codex-reasoning-effort-slider-trigger').evaluate(el => el.classList.contains('ultra'));
+  check(triggerUltraCapped, '上限设为 high 且当前处于最右档 High 时，触发按钮应带 ultra 最高档样式');
 
   // 打开弹窗检查滑块 aria-valuemax == 2（low, medium, high 三档）
   await page.locator('.dsh-codex-reasoning-effort-slider-trigger').click();
   await page.waitForTimeout(250);
   const maxVal = await page.locator('[role="slider"]').getAttribute('aria-valuemax');
   check(maxVal === '2', `滑块档位上限过滤生效（aria-valuemax=2 表示只剩 low/medium/high 三档），实际=${maxVal}`);
+  const popupUltraCapped = await page.locator('.dsh-codex-reasoning-effort-slider-popup').evaluate(el => el.classList.contains('ultra'));
+  check(popupUltraCapped, '上限设为 high 且滑块位于最右档 High 时，弹窗应带 ultra 最高档特效（紫条/粒子）');
   await page.screenshot({ path: '/tmp/effort-selector-capped.png' });
   results.screenshots.push('/tmp/effort-selector-capped.png');
 
@@ -350,6 +356,8 @@ try {
   await page.waitForTimeout(200);
   const kimiMax = await page.locator('[role="slider"]').getAttribute('aria-valuemax');
   check(kimiMax === '4', `Kimi 单独上限为 max 时不受全局 high 限制（aria-valuemax=4 对应 5 档），实际=${kimiMax}`);
+  const kimiMaxUltra = await page.locator('.dsh-codex-reasoning-effort-slider-popup').evaluate(el => el.classList.contains('ultra'));
+  check(kimiMaxUltra, 'Kimi 单独上限为 max 且当前位于模型默认末档 max 时，弹窗应带 ultra 最高档特效');
   await page.keyboard.press('Escape');
   await page.evaluate(() => {
     window.__dirState = { ...window.__dirState, current: { provider: 'p1', model: 'm-ds', reasoningEffort: 'max' } };

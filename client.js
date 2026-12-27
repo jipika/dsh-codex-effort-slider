@@ -190,6 +190,14 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * 取当前滑块可见档位里触发最高档特效（紫色渐变、微光、粒子与标题着色）的末档。
+     * 按全局/按模型最高推理档位过滤后，最右端就是当前生效的最高档；只剩单档且不可拖动时不触发，避免空条闪烁。
+     */
+    function topVisibleEffort(efforts) {
+      return Array.isArray(efforts) && efforts.length > 1 ? efforts[efforts.length - 1] : undefined;
+    }
+
+    /**
      * 在给定模型上按「默认推理档位」配置选出具体档位 id（用于切模型、重置按钮、无显式档位时兜底）。
      * @param model - 模型目录条目（含 reasoning.efforts / reasoning.defaultEffort，未过滤的原始目录）。
      * @param defaultSetting - 面板配置的默认档（'model' 表示跟随模型默认）。
@@ -705,6 +713,57 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * 判断是否为 Magpie 网关写入的路由（`magpie` / `magpie-responses` / `magpie-anthropic` / `magpie-gemini`）。
+     * Magpie 会在每个模型的 `name` 末尾拼 ` · <上游供应商>`（如 `Gemini Neon · Antigravity (agy TUI)`），
+     * 展示层把上游提到渠道名、把模型名还干净，避免底部按钮和二级列表出现冗长尾巴与双重 `·`。
+     */
+    function isMagpieProvider(provider) {
+      const id = String(provider?.id == null ? '' : provider.id);
+      return id === 'magpie' || /^magpie-(?:responses|anthropic|gemini)$/.test(id);
+    }
+
+    /** 从 Magpie 模型名（`<模型> · <上游>`）里抽取并简化上游标签。 */
+    function magpieUpstreamLabel(model) {
+      const raw = String(model?.name == null ? '' : model.name);
+      const at = raw.indexOf(' · ');
+      if (at <= 0) return '';
+      const tail = raw.slice(at + 3).trim();
+      if (!tail) return '';
+      if (/^routing group$/i.test(tail)) return '路由组';
+      const cleaned = tail
+        .replace(/\s*\(agy\s+(?:tui|cli)\)\s*$/i, '')
+        .replace(/^Volcengine Ark$/i, 'Volcengine')
+        .trim();
+      return cleaned || tail;
+    }
+
+    /**
+     * 具体路由条目的渠道显示名：
+     *   · 非 Magpie 路由沿用 `providerLabel(provider)`；
+     *   · Magpie 路由把 ` · <上游>` 提到渠道行（`Magpie · Antigravity` / `Magpie · ChatGPT` /
+     *     `Magpie · ZCode` 等），并抹掉 `· Responses` / `· Anthropic` 协议后缀。
+     */
+    function sourceProviderLabel(provider, model) {
+      if (isMagpieProvider(provider)) {
+        const upstream = magpieUpstreamLabel(model);
+        return upstream ? `Magpie · ${upstream}` : 'Magpie';
+      }
+      return providerLabel(provider);
+    }
+
+    /**
+     * 具体路由条目的模型显示名：
+     *   · Magpie 路由已把 ` · <上游>` 提到渠道名，这里只留干净模型名（如 `Gemini Neon`）；
+     *   · 其它路由保持原样（保留 `xdpool` 等在 providers 面板里的 ` · x0.5` 倍率尾巴）。
+     */
+    function sourceModelName(provider, model, fallback) {
+      if (isMagpieProvider(provider)) {
+        return baseModelName(model?.name, fallback ?? model?.id);
+      }
+      return model?.name || fallback || model?.id || '';
+    }
+
+    /**
      * 排序用的大系列键：GPT、Claude、Gemini、Qwen 等，跨版本与规格聚拢。
      * 只影响相邻排列，不参与 sameModel 去重：Sol/Terra、不同版本、福利通道
      * 仍是独立模型行。供应商路径、展示前缀只在这个排序键里剥掉。
@@ -1073,21 +1132,20 @@ window.__ModuleLoader__.load({
       const displayed = preview || savedEffort;
       const index = Math.max(0, efforts.findIndex(e => e.id === displayed));
       const fraction = efforts.length > 1 ? index / (efforts.length - 1) : 0;
-      // 最高档紫色 + 粒子只认「模型目录里的真正最高档」（未按上限过滤前的最后一档），
-      // 不能因为用户把上限设到 high 就把 high 当成 ultra 亮起紫色。
-      const rawCatalogEfforts = model?.reasoning?.efforts || [];
-      const lastEffort = rawCatalogEfforts.length ? rawCatalogEfforts[rawCatalogEfforts.length - 1] : undefined;
-      // 最后一档 = 最高档，就走紫色 + 粒子那套视觉（刻意设计：不管这档叫 max 还是别的）。
+      // 最高档紫色 + 粒子认「当前滑块可见档位的最后一档」（按全局/按模型最高推理档位上限过滤后，
+      // 滑块最右端即当前生效的最高档；只剩单档且不可拖动时不触发）。
+      const lastEffort = topVisibleEffort(efforts);
+      // 最后一档 = 当前最高档，就走紫色 + 粒子那套视觉（刻意设计：不管这档叫 max、high 还是别的）。
       const ultra = lastEffort !== undefined && displayed === lastEffort.id;
       // 快速模式只对订阅插件自己的 provider 生效；能不能开以 host 给的 fastModels 为准。
       const fastOn = codexSpeed.speedMode === 'fast' || codexSpeed.speedMode === 'ultrafast';
       const fastCapable = selection?.provider === 'openai-codex'
         && (codexSpeed.fastModels.includes(selection?.model) || codexSpeed.ultrafastModels.includes(selection?.model));
-      const modelName = model?.name || selection?.model || t('choose');
+      const modelName = sourceModelName(group, model, selection?.model || t('choose'));
       // 弹窗第二行「模型名 · 供应商」用：同一个模型名常挂在好几家 provider 下，
       // 只看模型名分不清这次走的是哪家。找不到所属分组（目录没加载 / 没有选择）
       // 时为空串，第二行退回只显示模型名。
-      const currentProvider = group ? providerLabel(group) : '';
+      const currentProvider = group ? sourceProviderLabel(group, model) : '';
       const disabled = Boolean(locked || !available);
       const motion = useRef({ speed: 0, from: 0, target: 0, changedAt: 0, travel: 0, burst: 0 });
       latest.current = { open: present, ultra, pane, grouping, sourceKey, narrow };
@@ -1542,13 +1600,15 @@ window.__ModuleLoader__.load({
         h('div', { className: 'dsh-codex-reasoning-effort-slider-models-scroll' },
           ...providerRows.map(({ provider, model: option }) => {
             const active = selection?.provider === provider.id && selection?.model === option.id;
+            const rowProviderName = sourceProviderLabel(provider, option);
+            const rowModelName = sourceModelName(provider, option, option.id);
             return h('button', {
               key: `${provider.id}/${option.id}`, className: 'dsh-codex-reasoning-effort-slider-option', role: 'menuitemradio',
-              'aria-checked': active, title: option.name, disabled: busy,
+              'aria-checked': active, title: `${rowProviderName} / ${rowModelName}`, disabled: busy,
               onClick: () => chooseModel(provider.id, option)
             }, h('span', { className: 'dsh-codex-reasoning-effort-slider-option-copy' },
-              h('span', { className: 'dsh-codex-reasoning-effort-slider-option-name' }, providerLabel(provider)),
-              h('span', { className: 'dsh-codex-reasoning-effort-slider-option-sub' }, option.name)),
+              h('span', { className: 'dsh-codex-reasoning-effort-slider-option-name' }, rowProviderName),
+              h('span', { className: 'dsh-codex-reasoning-effort-slider-option-sub' }, rowModelName)),
             h('span', { className: 'dsh-codex-reasoning-effort-slider-check' }, active ? icon('check', true) : null));
           }),
           !providerRows.length ? h('div', { className: 'dsh-codex-reasoning-effort-slider-status' },
@@ -1604,10 +1664,10 @@ window.__ModuleLoader__.load({
               const picked = entry.sources.find(source =>
                 selection?.provider === source.provider.id && selection?.model === source.model.id)
                 ?? entry.sources[0];
-              const providerName = providerLabel(picked.provider);
+              const providerName = sourceProviderLabel(picked.provider, picked.model);
               const spare = entry.sources.length - 1;
               const metaTitle = entry.sources
-                .map(source => providerLabel(source.provider)).join(' · ');
+                .map(source => sourceProviderLabel(source.provider, source.model)).join(' · ');
               return h('button', {
                 key: entry.key, className: 'dsh-codex-reasoning-effort-slider-option', role: 'menuitemradio',
                 'aria-checked': active, title: entry.name, disabled: busy,
@@ -1946,7 +2006,7 @@ window.__ModuleLoader__.load({
             key, menuId: menuModelId(group.id, m.id),
             provider: group.id, model: m.id,
             modelName: baseModelName(m.name, m.id),
-            providerName: providerLabel(group) || group.id,
+            providerName: sourceProviderLabel(group, m) || group.id,
             reasoning: m.reasoning,
             hasOverride: Object.prototype.hasOwnProperty.call(overrides, key)
           });
