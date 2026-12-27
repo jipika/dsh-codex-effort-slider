@@ -24,7 +24,39 @@ window.__ModuleLoader__.load({
       fast: '速度', fastOn: '快速模式已开', fastOff: '快速模式已关', fastHint: '走优先服务层，更快但更费额度', speedFast: '快速', speedStandard: '标准',
       levelsTitle: '可用推理强度',
       levelsDesc: '选择在模型控件中显示哪些推理强度级别。可用性因模型而异；当前正在生效的档位总会保留。',
-      levelOff: '关闭'
+      levelOff: '关闭',
+      panelNav: '推理强度',
+      panelTitle: '推理强度',
+      groupTitle: '推理档位',
+      maxEffortTitle: '最高推理档位',
+      maxEffortDesc: '限制主会话可使用的最高推理档位。滑块只显示到此档为止，超出上限的继承或请求档位会自动压回上限内。',
+      defaultEffortTitle: '默认推理档位',
+      defaultEffortDesc: '新建会话或尚未手动选择过档位时的起始档位，不用每次打开滑块调整。选「跟随模型默认」则使用各模型自身的默认档。',
+      subagentMaxEffortTitle: '子代理最高推理档位',
+      subagentMaxEffortDesc: '限制子代理（subagent）可使用的最高推理档位；子代理请求的档位高于它时会被压到它。',
+      followModel: '跟随模型默认',
+      noLimit: '不限制',
+      panelLoading: '正在加载设置…',
+      panelUnavailable: '当前 Host 未提供插件配置命名空间，请确认宿主已加载 dsh-settings 服务。',
+      panelSaving: '正在保存…',
+      panelSaved: '已自动保存并即时生效',
+      panelSaveFailed: '保存失败，请重试',
+      panelResetRow: '恢复默认',
+      perModelGroupTitle: '按模型单独设置',
+      perModelDesc: '选择模型后可单独覆盖它的默认档位和最高档位；设为「继承全局」的项继续跟随上方全局设置。',
+      pickModelTitle: '选择模型',
+      pickModelDesc: '按供应商分组列出可用模型；已单独配置的模型带有标记，也可点下方标签快速切换。',
+      pickModelPlaceholder: '选择要设置的模型…',
+      searchModel: '搜索模型名称或 ID',
+      searchEmptyModel: '没有匹配的模型',
+      inheritGlobal: '继承全局',
+      clearModelOverride: '恢复继承全局',
+      loadingModels: '正在加载模型列表…',
+      modelsLoadFailed: '模型列表加载失败',
+      retryModels: '重试',
+      overrideBadge: '已单独设置',
+      modelRouteLabel: '路由',
+      modelGroupConfigured: '已单独设置的模型'
     };
     const en = {
       choose: 'Select model', effort: 'Reasoning effort', reset: 'Reset to default', warning: 'Consumes usage quota faster',
@@ -38,12 +70,145 @@ window.__ModuleLoader__.load({
       fast: 'Speed', fastOn: 'Fast mode on', fastOff: 'Fast mode off', fastHint: 'Priority service tier: quicker, spends quota faster', speedFast: 'Fast', speedStandard: 'Standard',
       levelsTitle: 'Available reasoning levels',
       levelsDesc: 'Choose which reasoning levels the model control shows. Availability varies by model; the level currently in effect is always kept.',
-      levelOff: 'Off'
+      levelOff: 'Off',
+      panelNav: 'Reasoning effort',
+      panelTitle: 'Reasoning effort',
+      groupTitle: 'Effort levels',
+      maxEffortTitle: 'Maximum reasoning effort',
+      maxEffortDesc: 'Caps the highest reasoning effort in main sessions. The slider stops here, and inherited or requested efforts above it are clamped down.',
+      defaultEffortTitle: 'Default reasoning effort',
+      defaultEffortDesc: 'Starting effort for new sessions or sessions where you have not picked a level yet. Choose "Follow model default" to use each model\'s own default.',
+      subagentMaxEffortTitle: 'Subagent maximum effort',
+      subagentMaxEffortDesc: 'Caps the highest reasoning effort for subagents; child requests above it are clamped down to this level.',
+      followModel: 'Follow model default',
+      noLimit: 'Unlimited',
+      panelLoading: 'Loading settings…',
+      panelUnavailable: 'The Host settings service did not expose this plugin\'s config namespace.',
+      panelSaving: 'Saving…',
+      panelSaved: 'Saved automatically and applied live',
+      panelSaveFailed: 'Save failed. Please try again.',
+      panelResetRow: 'Reset',
+      perModelGroupTitle: 'Per-model overrides',
+      perModelDesc: 'Pick a model to override its default and maximum effort. Options left on "Inherit global" keep following the global settings above.',
+      pickModelTitle: 'Model',
+      pickModelDesc: 'Grouped by provider. Models with custom effort settings are marked, or click a chip below to edit.',
+      pickModelPlaceholder: 'Select a model…',
+      searchModel: 'Search model name or ID',
+      searchEmptyModel: 'No matching models',
+      inheritGlobal: 'Inherit global',
+      clearModelOverride: 'Reset to global',
+      loadingModels: 'Loading models…',
+      modelsLoadFailed: 'Could not load models',
+      retryModels: 'Retry',
+      overrideBadge: 'Customized',
+      modelRouteLabel: 'Route',
+      modelGroupConfigured: 'Models with custom settings'
     };
     // 档位名称与顺序都以模型目录里的实际数据为准；这张表只在目录没给名称时兜底。
-    const labels = { off: 'Off', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh', max: 'Max' };
+    const labels = { off: 'Off', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh', max: 'Max', ultra: 'Ultra' };
+    const EFFORT_ORDER = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
     function effortName(effort, fallback) {
       return (effort && (effort.name || labels[effort.id] || effort.id)) || fallback || '';
+    }
+    function effortRank(id) {
+      const at = EFFORT_ORDER.indexOf(id);
+      return at >= 0 ? at : Number.MAX_SAFE_INTEGER;
+    }
+    function normalizeEffortSetting(value, fallback) {
+      return typeof value === 'string' && EFFORT_ORDER.includes(value) ? value : fallback;
+    }
+    function normalizeDefaultSetting(value) {
+      return value === 'model' ? 'model' : normalizeEffortSetting(value, 'model');
+    }
+    function normalizeOverrideMax(value) {
+      return value === 'inherit' ? 'inherit' : normalizeEffortSetting(value, 'inherit');
+    }
+    function normalizeOverrideDefault(value) {
+      return value === 'inherit' || value === 'model' ? value : normalizeEffortSetting(value, 'inherit');
+    }
+    /**
+     * 归一化按模型覆盖字典：键 `provider/model`，值 { maxEffort, defaultEffort }。
+     * 两项都是 'inherit' 视为「未单独设置」，直接从字典里省略，保持配置干净。
+     */
+    function normalizeModelOverrides(raw) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+      const out = {};
+      Object.keys(raw).forEach(key => {
+        if (!key || key.indexOf('/') < 0) return;
+        const item = raw[key];
+        if (!item || typeof item !== 'object') return;
+        const maxEffort = normalizeOverrideMax(item.maxEffort);
+        const defaultEffort = normalizeOverrideDefault(item.defaultEffort);
+        if (maxEffort === 'inherit' && defaultEffort === 'inherit') return;
+        out[key] = { maxEffort, defaultEffort };
+      });
+      return out;
+    }
+    /**
+     * 按「当前模型」解析生效的默认档与最高档上限（优先级：模型单独设置 > 全局设置）。
+     * @param prefs - 含全局 defaultEffort / maxEffort / subagentMaxEffort 与 modelOverrides 的快照。
+     * @param provider - 会话当前 provider id。
+     * @param modelId - 会话当前 model id。
+     * @param isChild - 是否子会话（子会话使用 subagentMaxEffort，不套主会话默认档）。
+     */
+    function resolveEffectiveEffortPrefs(prefs, provider, modelId, isChild) {
+      const source = prefs || EFFORT_SETTINGS_DEFAULT_FALLBACK();
+      if (isChild) {
+        return {
+          defaultEffort: 'model',
+          maxEffort: normalizeEffortSetting(source.subagentMaxEffort, 'ultra')
+        };
+      }
+      const globalDefault = normalizeDefaultSetting(source.defaultEffort);
+      const globalMax = normalizeEffortSetting(source.maxEffort, 'ultra');
+      if (!provider || !modelId) return { defaultEffort: globalDefault, maxEffort: globalMax };
+      const key = `${provider}/${modelId}`;
+      const ov = source.modelOverrides && Object.prototype.hasOwnProperty.call(source.modelOverrides, key)
+        ? source.modelOverrides[key] : undefined;
+      return {
+        defaultEffort: ov && ov.defaultEffort && ov.defaultEffort !== 'inherit' ? ov.defaultEffort : globalDefault,
+        maxEffort: ov && ov.maxEffort && ov.maxEffort !== 'inherit' ? ov.maxEffort : globalMax
+      };
+    }
+    function EFFORT_SETTINGS_DEFAULT_FALLBACK() {
+      return { defaultEffort: 'model', maxEffort: 'ultra', subagentMaxEffort: 'ultra', modelOverrides: {} };
+    }
+
+    /**
+     * 按「最高推理档位」上限过滤模型目录里的档位列表。
+     * 模型目录的 efforts 本身按强度从低到高排列，但 `medium` 这类中间档可能不在
+     * 模型的列表里（例如模型只有 low/high/max），所以按 EFFORT_ORDER 语义比较，
+     * 保留所有强度不超过上限的档位；`ultra` 表示不限制。
+     */
+    function filterEffortsByCeiling(efforts, ceiling) {
+      const list = Array.isArray(efforts) ? efforts.slice() : [];
+      if (!ceiling || ceiling === 'ultra' || !EFFORT_ORDER.includes(ceiling)) return list;
+      const limit = EFFORT_ORDER.indexOf(ceiling);
+      const known = list.filter(item => EFFORT_ORDER.indexOf(item.id) >= 0);
+      if (known.length > 0) return list.filter(item => effortRank(item.id) <= limit);
+      return list;
+    }
+
+    /**
+     * 在给定模型上按「默认推理档位」配置选出具体档位 id（用于切模型、重置按钮、无显式档位时兜底）。
+     * @param model - 模型目录条目（含 reasoning.efforts / reasoning.defaultEffort，未过滤的原始目录）。
+     * @param defaultSetting - 面板配置的默认档（'model' 表示跟随模型默认）。
+     * @param ceiling - 面板配置的最高档上限（'ultra' 表示不限制）。
+     */
+    function preferredEffortForModel(model, defaultSetting, ceiling) {
+      const efforts = filterEffortsByCeiling(model?.reasoning?.efforts, ceiling);
+      if (efforts.length === 0) return undefined;
+      const modelDefault = model?.reasoning?.defaultEffort;
+      if (!defaultSetting || defaultSetting === 'model') {
+        if (modelDefault !== undefined && efforts.some(item => item.id === modelDefault)) return modelDefault;
+        return efforts[efforts.length - 1]?.id;
+      }
+      if (efforts.some(item => item.id === defaultSetting)) return defaultSetting;
+      // 模型没有这一档（如默认 high、模型只有 low/max）：回落到不超过它的最高档，再不行取最低档。
+      const target = effortRank(defaultSetting);
+      const lower = efforts.filter(item => effortRank(item.id) <= target);
+      if (lower.length > 0) return lower[lower.length - 1].id;
+      return efforts[0].id;
     }
 
     const STYLE_ID = 'dsh-codex-reasoning-effort-slider-style';
@@ -115,6 +280,249 @@ window.__ModuleLoader__.load({
       } catch (e) { /* 没有 window 就只在本实例内生效 */ }
       return { get, set, subscribe };
     })();
+
+    /**
+     * 推理强度设置（最高档上限 / 默认档 / 子代理上限）的统一存取桥。
+     *
+     * 首选真源（官方规范）：Host 插件 Config 的 `.volatile()` 字段 + `ctx.configForms`
+     * 读写并持久化到 profile patch（跨设备/标签同步，host 在每次请求冻结前强制压上限）。
+     *
+     * 兼容窗口：改 host 代码（index.js）后，正在运行的旧 Host 进程尚未重新 import，
+     * 它的 Config 只有非 volatile 的 subagentMaxEffort，SettingsForms 不会 serve 本命名空间。
+     * 这段窗口内（不重启 DSH）：
+     *   - 面板照常显示、照常可改，暂存于 localStorage，滑块过滤与默认档位立即生效；
+     *   - 宿主进程重启后命名空间出现，桥自动把本地暂存的非默认项迁移写入 configForms
+     *     并清除本地暂存，切回 host 单一真源。
+     */
+    const EFFORT_SETTINGS_DEFAULT = Object.freeze({
+      defaultEffort: 'model', maxEffort: 'ultra', subagentMaxEffort: 'ultra', modelOverrides: Object.freeze({})
+    });
+    const LOCAL_EFFORT_PREFS_KEY = 'dsh.codex-slider.effort-prefs';
+    let effortConfigForm = null;
+    function normalizeEffortPrefs(raw) {
+      return {
+        defaultEffort: normalizeDefaultSetting(raw?.defaultEffort),
+        maxEffort: normalizeEffortSetting(raw?.maxEffort, 'ultra'),
+        subagentMaxEffort: normalizeEffortSetting(raw?.subagentMaxEffort, 'ultra'),
+        modelOverrides: normalizeModelOverrides(raw?.modelOverrides)
+      };
+    }
+    function prefsEqual(a, b) {
+      if (a === b) return true;
+      if (!a || !b) return false;
+      if (a.defaultEffort !== b.defaultEffort || a.maxEffort !== b.maxEffort || a.subagentMaxEffort !== b.subagentMaxEffort) return false;
+      return JSON.stringify(a.modelOverrides || {}) === JSON.stringify(b.modelOverrides || {});
+    }
+    function readLocalEffortPrefs() {
+      try {
+        const raw = window.localStorage.getItem(LOCAL_EFFORT_PREFS_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? normalizeEffortPrefs(parsed) : null;
+      } catch (e) { return null; }
+    }
+    function writeLocalEffortPrefs(prefs) {
+      try { window.localStorage.setItem(LOCAL_EFFORT_PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* 隐私模式 */ }
+    }
+    function clearLocalEffortPrefs() {
+      try { window.localStorage.removeItem(LOCAL_EFFORT_PREFS_KEY); } catch (e) { /* ignore */ }
+    }
+    function formHasNamespace(snap) {
+      return Boolean(snap && snap.status === 'ready' && snap.value && typeof snap.value === 'object'
+        && ('maxEffort' in snap.value || 'defaultEffort' in snap.value || 'subagentMaxEffort' in snap.value));
+    }
+
+    const effortPrefsStore = (function () {
+      let current = readLocalEffortPrefs() || EFFORT_SETTINGS_DEFAULT;
+      let attached = false;
+      let unsub = null;
+      let migrated = false;
+      const listeners = new Set();
+      function computeSnapshot() {
+        if (!effortConfigForm) {
+          const local = readLocalEffortPrefs() || EFFORT_SETTINGS_DEFAULT;
+          return prefsEqual(local, current) ? current : local;
+        }
+        try {
+          const snap = effortConfigForm.getSnapshot();
+          if (!formHasNamespace(snap)) {
+            const local = readLocalEffortPrefs() || EFFORT_SETTINGS_DEFAULT;
+            return prefsEqual(local, current) ? current : local;
+          }
+          // 宿主已提供命名空间：先把未迁移过的本地暂存合并写回 host，再清掉本地。
+          const local = readLocalEffortPrefs();
+          if (local && !migrated && snap.writable !== false) {
+            migrated = true;
+            const ops = [];
+            if (local.defaultEffort !== 'model' && local.defaultEffort !== snap.value.defaultEffort) {
+              ops.push({ op: 'set', path: ['defaultEffort'], value: local.defaultEffort });
+            }
+            if (local.maxEffort !== 'ultra' && local.maxEffort !== snap.value.maxEffort) {
+              ops.push({ op: 'set', path: ['maxEffort'], value: local.maxEffort });
+            }
+            if (local.subagentMaxEffort !== 'ultra' && local.subagentMaxEffort !== snap.value.subagentMaxEffort) {
+              ops.push({ op: 'set', path: ['subagentMaxEffort'], value: local.subagentMaxEffort });
+            }
+            const localOv = local.modelOverrides || {};
+            if (Object.keys(localOv).length > 0) {
+              ops.push({ op: 'set', path: ['modelOverrides'], value: localOv });
+            }
+            if (ops.length > 0) {
+              void effortConfigForm.mutate(ops).then(ok => { if (ok) clearLocalEffortPrefs(); });
+              const merged = normalizeEffortPrefs({
+                ...snap.value,
+                ...local,
+                modelOverrides: { ...(snap.value.modelOverrides || {}), ...localOv }
+              });
+              return merged;
+            }
+            clearLocalEffortPrefs();
+          }
+          const next = normalizeEffortPrefs(snap.value);
+          return prefsEqual(next, current) ? current : next;
+        } catch (e) { return current; }
+      }
+      function emit() { listeners.forEach(fn => { try { fn(); } catch (e) { /* 订阅者自理 */ } }); }
+      function syncFromSource() {
+        const next = computeSnapshot();
+        if (next === current) return false;
+        current = next;
+        emit();
+        return true;
+      }
+      function subscribeForm() {
+        if (unsub || !effortConfigForm) return;
+        unsub = effortConfigForm.subscribe(() => { syncFromSource(); });
+      }
+      return {
+        attach() {
+          if (attached) return;
+          attached = true;
+          current = computeSnapshot();
+          subscribeForm();
+          try {
+            window.addEventListener('storage', event => {
+              if (event.key === LOCAL_EFFORT_PREFS_KEY) syncFromSource();
+            });
+          } catch (e) { /* ignore */ }
+        },
+        rebind() {
+          if (!attached) return;
+          subscribeForm();
+          syncFromSource();
+        },
+        forceSync() { syncFromSource(); },
+        detach() {
+          if (typeof unsub === 'function') { try { unsub(); } catch (e) { /* ignore */ } }
+          unsub = null;
+          attached = false;
+        },
+        getSnapshot() { return current; },
+        subscribe(fn) {
+          listeners.add(fn);
+          return () => { listeners.delete(fn); };
+        }
+      };
+    })();
+
+    /**
+     * 面板统一视图：{ mode: 'host'|'local', value, writable, loading, set, resetAll, failed }。
+     * 使用 uSES 订阅 store，保证面板和 composer 选择器看到的永远是同一份状态。
+     */
+    function useEffortSettingsView() {
+      const value = useSyncExternalStore(effortPrefsStore.subscribe, effortPrefsStore.getSnapshot);
+      const [tick, setTick] = useState(0);
+      const [busy, setBusy] = useState(false);
+      const [failed, setFailed] = useState(false);
+      const [savedTick, setSavedTick] = useState(false);
+      const timerRef = useRef(null);
+      useEffect(() => {
+        if (!effortConfigForm) return undefined;
+        const unsub = effortConfigForm.subscribe(() => setTick(v => v + 1));
+        return () => { unsub(); if (timerRef.current) clearTimeout(timerRef.current); };
+      }, [effortConfigForm]);
+
+      let hostSnap = null;
+      try { hostSnap = effortConfigForm ? effortConfigForm.getSnapshot() : null; } catch (e) { hostSnap = null; }
+      const hostReady = formHasNamespace(hostSnap);
+      const writable = hostReady ? hostSnap.writable !== false : true;
+
+      function flashSaved() {
+        setSavedTick(true);
+        if (timerRef.current) clearTimeout(timerRef.current);
+        timerRef.current = setTimeout(() => setSavedTick(false), 2000);
+      }
+      return {
+        mode: hostReady ? 'host' : 'local',
+        value,
+        writable,
+        loading: !hostReady && !effortConfigForm,
+        busy,
+        failed,
+        savedTick,
+        set(field, nextValue) {
+          if (!writable || busy) return;
+          setBusy(true);
+          setFailed(false);
+          if (hostReady) {
+            let p;
+            try { p = Promise.resolve(effortConfigForm.set(field, nextValue)); } catch (e) { p = Promise.reject(e); }
+            p.then(ok => {
+              if (ok === false) {
+                setFailed(true);
+                // host 拒绝（例如配置被命令行覆盖）：回落本地保证选择器可用
+                writeLocalEffortPrefs(normalizeEffortPrefs({ ...value, [field]: nextValue }));
+                effortPrefsStore.forceSync();
+              } else flashSaved();
+            }).catch(() => setFailed(true)).finally(() => setBusy(false));
+          } else {
+            writeLocalEffortPrefs(normalizeEffortPrefs({ ...value, [field]: nextValue }));
+            effortPrefsStore.forceSync();
+            setBusy(false);
+            flashSaved();
+          }
+        },
+        /** 写入某个路由键（`provider/model`）的覆盖项；partial 字段与当前合并，全为 inherit 时移除该键。 */
+        setModelOverride(key, partial) {
+          if (!key || typeof key !== 'string' || !writable || busy) return;
+          const prev = value.modelOverrides || {};
+          const base = prev[key] || { maxEffort: 'inherit', defaultEffort: 'inherit' };
+          const merged = {
+            maxEffort: normalizeOverrideMax(partial.maxEffort !== undefined ? partial.maxEffort : base.maxEffort),
+            defaultEffort: normalizeOverrideDefault(partial.defaultEffort !== undefined ? partial.defaultEffort : base.defaultEffort)
+          };
+          const next = { ...prev };
+          if (merged.maxEffort === 'inherit' && merged.defaultEffort === 'inherit') delete next[key];
+          else next[key] = merged;
+          return this.set('modelOverrides', normalizeModelOverrides(next));
+        },
+        clearModelOverride(key) {
+          return this.setModelOverride(key, { maxEffort: 'inherit', defaultEffort: 'inherit' });
+        },
+        resetAll() {
+          if (!writable || busy) return;
+          setBusy(true);
+          setFailed(false);
+          if (hostReady) {
+            void effortConfigForm.mutate([
+              { op: 'set', path: ['maxEffort'], value: 'ultra' },
+              { op: 'set', path: ['defaultEffort'], value: 'model' },
+              { op: 'set', path: ['subagentMaxEffort'], value: 'ultra' },
+              { op: 'set', path: ['modelOverrides'], value: {} }
+            ]).then(ok => {
+              clearLocalEffortPrefs();
+              if (ok === false) setFailed(true);
+              else flashSaved();
+            }).catch(() => setFailed(true)).finally(() => setBusy(false));
+          } else {
+            clearLocalEffortPrefs();
+            effortPrefsStore.forceSync();
+            setBusy(false);
+            flashSaved();
+          }
+        }
+      };
+    }
 
     /** 由 apply() 注入：跨插件调用 dsh-codex-subscription 的 preferences 端点。 */
     let codexRpc = null;
@@ -503,6 +911,40 @@ window.__ModuleLoader__.load({
         .dsh-codex-reasoning-effort-slider-group-heading{padding:8px 10px 4px;font-size:12px;line-height:18px}
         .dsh-codex-reasoning-effort-slider-panel-title{font-size:14px;line-height:36px}
       }
+      /* 设置页「推理强度」面板：布局与尺寸照搬官方 ui-permission-presets/PermissionRow.module.css
+         与 ui-settings-general/GeneralSection.module.css 的规格。 */
+      .dsh-codex-reasoning-effort-slider-panel{display:flex;flex-direction:column;gap:28px;width:100%;min-width:0;padding:8px 0;color:var(--dsw-alias-label-primary)}
+      .dsh-codex-reasoning-effort-slider-panel-title-h2{margin:0 0 -4px;font-size:18px;line-height:28px;font-weight:500}
+      .dsh-codex-reasoning-effort-slider-panel-group{display:flex;flex-direction:column;gap:10px;min-width:0}
+      .dsh-codex-reasoning-effort-slider-panel-grouptitle{margin:0;font-size:13px;line-height:22px;font-weight:500;color:var(--dsw-alias-label-primary)}
+      .dsh-codex-reasoning-effort-slider-panel-card{min-width:0;padding:0 16px;border:0.5px solid var(--dsw-alias-settings-card-stroke,var(--dsw-alias-border-l2,rgba(0,0,0,.08)));border-radius:var(--dsw-radius-xl,16px);background:var(--dsw-alias-settings-card-fill,var(--dsw-alias-bg-layer-1,#fff))}
+      .dsh-codex-reasoning-effort-slider-panel-row{display:flex;align-items:center;gap:8px;padding:16px 0}
+      .dsh-codex-reasoning-effort-slider-panel-row:not(:last-child){border-bottom:0.5px solid var(--dsw-alias-border-l2)}
+      .dsh-codex-reasoning-effort-slider-panel-rowtext{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;padding-right:48px}
+      .dsh-codex-reasoning-effort-slider-panel-rowtitle{font-size:14px;font-weight:400;line-height:22px;color:var(--dsw-alias-label-primary)}
+      .dsh-codex-reasoning-effort-slider-panel-rowdesc{font-size:12px;font-weight:400;line-height:18px;color:var(--dsw-alias-label-tertiary)}
+      .dsh-codex-reasoning-effort-slider-panel-selector{display:inline-flex;align-items:center;gap:12px;height:36px;padding:0 14px;border:none;border-radius:var(--dsw-radius-md,12px);background:var(--dsw-alias-bg-module-platform,var(--dsw-alias-bg-layer-3,#f5f5f7));font:inherit;font-size:14px;line-height:22px;color:var(--dsw-alias-label-primary);cursor:pointer}
+      .dsh-codex-reasoning-effort-slider-panel-selector:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}
+      .dsh-codex-reasoning-effort-slider-panel-selector:disabled{cursor:default;opacity:.55}
+      .dsh-codex-reasoning-effort-slider-panel-selectwrap{position:relative;display:inline-flex}
+      .dsh-codex-reasoning-effort-slider-panel-native{appearance:auto;height:36px;padding:0 14px;border:0.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform,var(--dsw-alias-bg-layer-3));font:inherit;font-size:14px;line-height:22px;color:var(--dsw-alias-label-primary);cursor:pointer}
+      .dsh-codex-reasoning-effort-slider-panel-status{display:flex;align-items:center;gap:12px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary);min-height:18px}
+      .dsh-codex-reasoning-effort-slider-panel-error{color:var(--dsw-alias-state-error-primary)}
+      .dsh-codex-reasoning-effort-slider-panel-resetlink{border:0;background:none;padding:0;font:inherit;font-size:12px;color:var(--dsw-alias-label-secondary);cursor:pointer;text-decoration:underline}
+      .dsh-codex-reasoning-effort-slider-panel-resetlink:disabled{opacity:.5;cursor:default}
+      .dsh-codex-reasoning-effort-slider-panel-selector-label{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .dsh-codex-reasoning-effort-slider-panel-chips{display:flex;flex-wrap:wrap;gap:6px;padding:12px 16px 4px}
+      .dsh-codex-reasoning-effort-slider-panel-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:4px 10px;border:0.5px solid var(--dsw-alias-border-l2);border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:18px;cursor:pointer}
+      .dsh-codex-reasoning-effort-slider-panel-chip:hover{background:var(--dsw-alias-interactive-bg-hover)}
+      .dsh-codex-reasoning-effort-slider-panel-chip.active{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-label-secondary)}
+      .dsh-codex-reasoning-effort-slider-panel-chip-label{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .dsh-codex-reasoning-effort-slider-panel-chip-dot{width:5px;height:5px;border-radius:50%;background:var(--dsw-alias-label-tertiary);flex:none}
+      .dsh-codex-reasoning-effort-slider-panel-inherit-hint{color:var(--dsw-alias-label-caption,var(--dsw-alias-label-tertiary));font-size:11px}
+      @media (max-width:767px){
+        .dsh-codex-reasoning-effort-slider-panel-row{flex-direction:column;align-items:stretch;gap:10px}
+        .dsh-codex-reasoning-effort-slider-panel-rowtext{padding-right:0}
+        .dsh-codex-reasoning-effort-slider-panel-selector{align-self:flex-start}
+      }
     `;
     const particleSeeds = [[17,15],[20,12],[28,18],[48,21],[69,23],[95,15],[112,20],      [134,15],[138,24],[150,9],[165,20],[177,10],[190,22],[198,26],[217,15],
       [237,18],[254,12],[275,24],[290,14],[315,20]];
@@ -567,7 +1009,7 @@ window.__ModuleLoader__.load({
     }
     // 单例空快照：useSyncExternalStore 要求 getSnapshot 引用稳定，否则无限重渲染。
     const EMPTY_DIRECTORY_SNAPSHOT = Object.freeze({ groups: [], current: null, pending: null });
-    function Selector({ directory, load, select, available, locked, t, sessionId, useProjection, useSession, useSessions, teamControls }) {
+    function Selector({ directory, load, select, available, locked, t, sessionId, useProjection, useSession, useSessions, teamControls, isModelChild }) {
       const state = useSyncExternalStore(fn => directory.subscribe(fn), () => directory.getSnapshot());
       const [open, setOpen] = useState(false);
       const [present, setPresent] = useState(false);
@@ -612,14 +1054,29 @@ window.__ModuleLoader__.load({
       const selection = state.pending || state.current;
       const group = state.groups.find(g => g.id === selection?.provider);
       const model = group?.models.find(m => m.id === selection?.model);
-      // 档位直接来自模型目录：要在目录里少一档，靠 provider 侧过滤（codex 订阅插件
-      // 的 availableEfforts 设置），本插件不参与任何档位筛选。
-      const efforts = (model?.reasoning?.efforts || []).slice();
-      const savedEffort = selection?.reasoningEffort || model?.reasoning?.defaultEffort;
+      // 档位来自模型目录，再按「当前模型生效的最高档上限」过滤（模型单独上限 > 全局上限）。
+      const effortPrefs = useSyncExternalStore(effortPrefsStore.subscribe, effortPrefsStore.getSnapshot);
+      const effectivePrefs = resolveEffectiveEffortPrefs(effortPrefs, selection?.provider, selection?.model, isModelChild);
+      const mainCeiling = effectivePrefs.maxEffort;
+      const activeDefaultEffort = effectivePrefs.defaultEffort;
+      const efforts = filterEffortsByCeiling(model?.reasoning?.efforts, isModelChild ? 'ultra' : mainCeiling);
+      const rawSavedEffort = selection?.reasoningEffort;
+      const exceedsCap = rawSavedEffort !== undefined && efforts.length > 0
+        && !efforts.some(item => item.id === rawSavedEffort)
+        && mainCeiling !== 'ultra' && effortRank(rawSavedEffort) > effortRank(mainCeiling);
+      const fallbackTarget = preferredEffortForModel(model, activeDefaultEffort, mainCeiling);
+      const savedEffort = exceedsCap
+        ? efforts[efforts.length - 1]?.id
+        : (rawSavedEffort && efforts.some(item => item.id === rawSavedEffort)
+          ? rawSavedEffort
+          : (fallbackTarget || rawSavedEffort || model?.reasoning?.defaultEffort));
       const displayed = preview || savedEffort;
       const index = Math.max(0, efforts.findIndex(e => e.id === displayed));
       const fraction = efforts.length > 1 ? index / (efforts.length - 1) : 0;
-      const lastEffort = efforts.length ? efforts[efforts.length - 1] : undefined;
+      // 最高档紫色 + 粒子只认「模型目录里的真正最高档」（未按上限过滤前的最后一档），
+      // 不能因为用户把上限设到 high 就把 high 当成 ultra 亮起紫色。
+      const rawCatalogEfforts = model?.reasoning?.efforts || [];
+      const lastEffort = rawCatalogEfforts.length ? rawCatalogEfforts[rawCatalogEfforts.length - 1] : undefined;
       // 最后一档 = 最高档，就走紫色 + 粒子那套视觉（刻意设计：不管这档叫 max 还是别的）。
       const ultra = lastEffort !== undefined && displayed === lastEffort.id;
       // 快速模式只对订阅插件自己的 provider 生效；能不能开以 host 给的 fastModels 为准。
@@ -638,6 +1095,54 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (available) load();
       }, [available, load]);
+      // ── 客户端即时默认档 / 上限同步 ────────────────────────────────────
+      // 即便 host 还没重启（仍是旧 index.js），也能做到：
+      //   ① 打开滑块看到的就是默认档（而非从上次选择/配置继承来的 max）；
+      //   ② 当前档位高于「最高推理档位」时，自动压回上限内（发消息前已落进 session 选择）。
+      // 约束：每个会话最多自动写一次；用户在本地手动选过档位后绝不再抢改。
+      const modelSelectionProjection = useProjection ? useProjection('modelSelection') : undefined;
+      // 追踪「当前会话 + 路由」：新会话首次进入、或切换模型（路由变化）时允许自动同步一次；
+      // 用户在滑块里手动选档（非插件自己写的目标档）后锁定，绝不再抢改。
+      const autoStateRef = useRef({ sessionId: null, routeKey: '', done: false, lastAutoEff: undefined });
+      useEffect(() => {
+        if (autoStateRef.current.sessionId !== sessionId) {
+          autoStateRef.current = { sessionId, routeKey: '', done: false, lastAutoEff: undefined };
+        }
+        if (!available || disabled || isModelChild || !selection || !model) return;
+        if (!model.reasoning?.efforts?.length) return;
+        const routeKey = `${selection.provider}/${selection.model}`;
+        const currentEff = selection.reasoningEffort;
+        const cappedEff = filterEffortsByCeiling(model.reasoning.efforts, mainCeiling);
+        const exceedsCapNow = currentEff !== undefined && mainCeiling !== 'ultra'
+          && effortRank(currentEff) > effortRank(mainCeiling) && cappedEff.length > 0;
+
+        // 用户手动在滑块里选了档（currentEff 变化且既不是上次自动写入的值）：
+        // 标记本次挂载不再自动改档（但下方 chooseEffort 也负责锁闩，双保险）。
+        if (autoStateRef.current.routeKey === routeKey && autoStateRef.current.done
+          && currentEff !== autoStateRef.current.lastAutoEff && !exceedsCapNow) return;
+
+        const routeChanged = autoStateRef.current.routeKey !== routeKey;
+        if (autoStateRef.current.done && !routeChanged) {
+          // 同一路由下：只在超上限需要压回时才动作。
+          if (!exceedsCapNow) return;
+        }
+        const lastUsed = modelSelectionProjection?.lastUsed ?? null;
+        // 换模型（routeChanged）视为对新路由应用默认档；同会话首次未跑过请求也算 untouched。
+        const shouldApplyDefaultNow = !autoStateRef.current.done || routeChanged
+          ? (routeChanged || modelSelectionProjection === undefined || lastUsed === null)
+          : false;
+        const targetDefault = shouldApplyDefaultNow ? preferredEffortForModel(model, activeDefaultEffort, mainCeiling) : undefined;
+
+        let nextEff = currentEff;
+        if (targetDefault !== undefined && targetDefault !== currentEff) {
+          nextEff = targetDefault;
+        } else if (exceedsCapNow) {
+          nextEff = cappedEff[cappedEff.length - 1].id;
+        }
+        autoStateRef.current = { sessionId, routeKey, done: true, lastAutoEff: nextEff };
+        if (nextEff === undefined || nextEff === currentEff) return;
+        void select({ ...selection, reasoningEffort: nextEff }).catch(() => { /* 失败静默：滑块照常可手选 */ });
+      }, [available, disabled, isModelChild, sessionId, selection?.provider, selection?.model, selection?.reasoningEffort, model?.id, model?.reasoning?.defaultEffort, activeDefaultEffort, mainCeiling, modelSelectionProjection?.lastUsed, select]);
       // 面板每次打开都刷新一次：模型目录与速度设置都可能被别处改过。
       useEffect(() => {
         if (open) void codexSpeedStore.load();
@@ -723,6 +1228,8 @@ window.__ModuleLoader__.load({
       }
       function chooseEffort(id) {
         if (!selection || disabled || busyRef.current || !efforts.some(e => e.id === id)) return;
+        // 用户手动点滑块后，本次挂载不再自动注入默认档（仅保留硬上限由 host 执行）。
+        autoStateRef.current.done = true;
         showEffort(id);
         // 与官方席位一致：提交成功后收起菜单。
         if (id !== savedEffort) void commit({ ...selection, reasoningEffort: id }).then(ok => { if (ok) close(); });
@@ -904,7 +1411,14 @@ window.__ModuleLoader__.load({
       function chooseModel(provider, nextModel) {
         if (disabled || busyRef.current) return;
         const same = selection?.provider === provider && selection?.model === nextModel.id;
-        const id = same ? savedEffort : nextModel.reasoning?.defaultEffort;
+        // 切模型时：若新模型支持当前档位（且未超上限）则保留；否则落到「默认推理档位」解析出的档位。
+        const targetEffPrefs = resolveEffectiveEffortPrefs(effortPrefs, provider, nextModel.id, isModelChild);
+        const targetCap = targetEffPrefs.maxEffort;
+        const targetAllowed = filterEffortsByCeiling(nextModel.reasoning?.efforts, targetCap);
+        const keep = (same ? savedEffort : rawSavedEffort);
+        const id = (keep && targetAllowed.some(e => e.id === keep))
+          ? keep
+          : preferredEffortForModel(nextModel, targetEffPrefs.defaultEffort, targetCap);
         setPane('effort');
         timersRef.current.forEach(clearTimeout);
         motion.current.burst = 0;
@@ -933,7 +1447,7 @@ window.__ModuleLoader__.load({
       //   · agent-default-model 的 reasoningEffort（如 ultra）被别的模型继承下来。
       // 无论哪种，都不能把不在 efforts 里的档名照原样显示出去，否则摘掉的档会从
       // 文案里漏回来。回落到目录里真实存在的档：先找模型默认档，再退到当前索引那一档。
-      const fallbackEffort = efforts.find(e => e.id === model?.reasoning?.defaultEffort) || efforts[index];
+      const fallbackEffort = efforts.find(e => e.id === (preferredEffortForModel(model, activeDefaultEffort, mainCeiling))) || efforts[index];
       const currentLabel = effortName(efforts.find(e => e.id === displayed) || fallbackEffort, state.retainedEffort);
       const triggerLabel = effortName(efforts.find(e => e.id === savedEffort) || fallbackEffort, state.retainedEffort);
       const modelCount = state.groups.reduce((count, provider) => count + provider.models.length, 0);
@@ -1168,8 +1682,8 @@ window.__ModuleLoader__.load({
               disabled: busy,
               onClick: () => { void codexSpeedStore.setFast(!fastOn); }
             }, boltIcon()) : null,
-            h('button', { className: 'dsh-codex-reasoning-effort-slider-tool dsh-codex-reasoning-effort-slider-reset', disabled: busy || !model?.reasoning, 'aria-label': t('reset'),
-              onClick: () => { chooseEffort(model?.reasoning?.defaultEffort); }
+            h('button', { className: 'dsh-codex-reasoning-effort-slider-tool dsh-codex-reasoning-effort-slider-reset', disabled: busy || !model?.reasoning || efforts.length === 0, 'aria-label': t('reset'),
+              onClick: () => { chooseEffort(preferredEffortForModel(model, activeDefaultEffort, mainCeiling) || efforts[0]?.id); }
             }, icon('reset'), h('span', { className: 'dsh-codex-reasoning-effort-slider-tooltip', role: 'tooltip' }, t('reset'))),
             efforts.length ? h('div', { className: `dsh-codex-reasoning-effort-slider-rail${dragging ? ' dragging' : ''}`, ref: railRef,
               style: { '--dsh-codex-reasoning-effort-slider-pos': fraction }, role: 'slider', tabIndex: 0,
@@ -1230,6 +1744,407 @@ window.__ModuleLoader__.load({
           })));
     }
 
+    // ── 官方风格「推理强度」独立设置面板（settings.section）─────────────────
+    // 宿主条目 id（= profile patch 里的行 id，configForms 按它寻址命名空间）。
+    const HOST_ENTRY_ID = 'dsh-codex-reasoning-effort-slider';
+    const SECTION_ID = 'dsh-codex-effort-reasoning';
+    const SECTION_MODULE = '@jipika/dsh-codex-effort-slider';
+    /** 官方平台预置模块 @deepseek-ai/dsh-client-ui-primitives 的引用（apply 内懒取，失败回落原生控件）。 */
+    let uiPrim = null;
+
+    const EFFORT_LABEL_ZH = {
+      off: '关闭 (Off)', minimal: '极简 (Minimal)', low: '低 (Low)', medium: '中 (Medium)',
+      high: '高 (High)', xhigh: '超高 (XHigh)', max: '最高 (Max)', ultra: '极致 (Ultra)'
+    };
+    const EFFORT_LABEL_EN = {
+      off: 'Off', minimal: 'Minimal', low: 'Low', medium: 'Medium',
+      high: 'High', xhigh: 'XHigh', max: 'Max', ultra: 'Ultra'
+    };
+    function isZhLocale(t) {
+      try {
+        const s = t('panelTitle');
+        return typeof s === 'string' && /[\u4e00-\u9fff]/.test(s);
+      } catch (e) { return true; }
+    }
+    function effortOptionLabel(id, zh) {
+      return (zh ? EFFORT_LABEL_ZH : EFFORT_LABEL_EN)[id] || id;
+    }
+
+    /**
+     * 单行：左侧标题 + 说明，右侧官方 Menu 胶囊选择器（对齐 PermissionRow）。
+     * 选择即写（form.set），无需额外保存按钮，也不会丢 revision。
+     */
+    function EffortSelectRow({ field, title, desc, value, options, disabled, t, onPick }) {
+      const [open, setOpen] = useState(false);
+      const selected = options.find(option => option.id === value) || options[0];
+      const label = selected ? selected.label : value;
+      const MenuComp = uiPrim && typeof uiPrim.Menu === 'function' ? uiPrim.Menu : null;
+      const Chevron = uiPrim && uiPrim.IconChevronDownOutlineRegular;
+      const menuBody = MenuComp
+        ? h(MenuComp, {
+            open, onClose: () => setOpen(false), portal: true, align: 'end',
+            items: options.map(option => ({ id: option.id, label: option.label })),
+            selectedId: value,
+            onSelect: id => { setOpen(false); if (id !== value) onPick(field, id); },
+            anchor: h('button', {
+              type: 'button', className: 'dsh-codex-reasoning-effort-slider-panel-selector',
+              'aria-haspopup': 'menu', 'aria-expanded': open, 'aria-label': title,
+              disabled,
+              onClick: () => setOpen(v => !v)
+            }, h('span', null, label),
+              Chevron
+                ? h(Chevron, { size: 14 })
+                : icon('down', true))
+          })
+        : h('span', { className: 'dsh-codex-reasoning-effort-slider-panel-selectwrap' },
+            h('select', {
+              className: 'dsh-codex-reasoning-effort-slider-panel-native', 'aria-label': title,
+              value, disabled,
+              onChange: event => onPick(field, event.target.value)
+            }, ...options.map(option => h('option', { key: option.id, value: option.id }, option.label))));
+      return h('div', { className: 'dsh-codex-reasoning-effort-slider-panel-row' },
+        h('div', { className: 'dsh-codex-reasoning-effort-slider-panel-rowtext' },
+          h('div', { className: 'dsh-codex-reasoning-effort-slider-panel-rowtitle' }, title),
+          h('div', { className: 'dsh-codex-reasoning-effort-slider-panel-rowdesc' }, desc)),
+        menuBody);
+    }
+
+    /** 全量模型目录（供设置面板的模型选择器使用）：由可选子 fiber 的 remote.models.catalog 提供。 */
+    const modelCatalogStore = (function () {
+      let state = { status: 'idle', groups: [], error: '', canLoad: false };
+      let loader = null;
+      let inflight = null;
+      const listeners = new Set();
+      function setState(patch) {
+        const next = { ...state, ...patch };
+        if (next.status === state.status && next.groups === state.groups
+          && next.error === state.error && next.canLoad === state.canLoad) return;
+        state = next;
+        listeners.forEach(fn => { try { fn(); } catch (e) { /* ignore */ } });
+      }
+      function load(force = false) {
+        if (!loader) return Promise.resolve(state);
+        if (!force && state.status === 'ready') return Promise.resolve(state);
+        if (inflight) return inflight;
+        setState({ status: 'loading', error: '' });
+        inflight = Promise.resolve()
+          .then(() => loader())
+          .then(groups => {
+            setState({ status: 'ready', groups: Array.isArray(groups) ? groups : [], error: '', canLoad: true });
+            return state;
+          })
+          .catch(err => {
+            setState({ status: 'error', error: err instanceof Error ? err.message : String(err), canLoad: true });
+            return state;
+          })
+          .finally(() => { inflight = null; });
+        return inflight;
+      }
+      return {
+        setLoader(nextLoader) {
+          loader = nextLoader;
+          setState({ canLoad: Boolean(loader) });
+          if (loader && state.status === 'idle') void load(true);
+        },
+        load,
+        getSnapshot: () => state,
+        subscribe(fn) { listeners.add(fn); return () => { listeners.delete(fn); }; }
+      };
+    })();
+
+    function routeOverrideKey(provider, model) {
+      return `${provider}/${model}`;
+    }
+    /** 给 Menu 用的无歧义 option id（两段各自 URI 编码，首段斜杠可安全切分）。 */
+    function menuModelId(provider, model) {
+      return `${encodeURIComponent(provider)}/${encodeURIComponent(model)}`;
+    }
+
+    /**
+     * 「模型选择器」下拉：复用官方 Menu（内置搜索框、分组 label、滚动高度上限）。
+     * 支持原生 select 兜底（Menu 不可用时）。
+     */
+    function ModelPickerField({ t, candidates, selectedKey, onSelect, disabled }) {
+      const [open, setOpen] = useState(false);
+      const [query, setQuery] = useState('');
+      const MenuComp = uiPrim && typeof uiPrim.Menu === 'function' ? uiPrim.Menu : null;
+      const Chevron = uiPrim && uiPrim.IconChevronDownOutlineRegular;
+      const selected = candidates.find(c => c.key === selectedKey);
+      const label = selected ? `${selected.modelName} · ${selected.providerName}` : t('pickModelPlaceholder');
+
+      const needle = query.trim().toLowerCase();
+      const matched = candidates.filter(c =>
+        !needle || c.modelName.toLowerCase().includes(needle) || c.model.toLowerCase().includes(needle)
+        || c.provider.toLowerCase().includes(needle) || c.providerName.toLowerCase().includes(needle));
+      const byId = new Map(matched.map(c => [c.menuId, c]));
+      const items = [{ id: '__none__', label: t('pickModelPlaceholder') }];
+      const seenProviders = new Set();
+      for (const c of matched) {
+        if (seenProviders.has(c.provider)) continue;
+        seenProviders.add(c.provider);
+        const groupModels = matched.filter(m => m.provider === c.provider);
+        items.push({ type: 'label', id: `p:${c.provider}`, text: c.providerName || c.provider });
+        for (const m of groupModels) {
+          items.push({ id: m.menuId, label: m.modelName + (m.hasOverride ? ` · ${t('overrideBadge')}` : '') });
+        }
+      }
+      const body = MenuComp
+        ? h(MenuComp, {
+            open, onClose: () => { setOpen(false); setQuery(''); }, portal: true, align: 'end',
+            items, selectedId: selected ? selected.menuId : '__none__',
+            minWidthFromAnchor: true, maxVisibleRows: 10,
+            search: {
+              label: t('searchModel'), value: query, onChange: setQuery, emptyMessage: t('searchEmptyModel')
+            },
+            onSelect: menuId => {
+              setOpen(false); setQuery('');
+              if (menuId === '__none__') { onSelect(''); return; }
+              const target = byId.get(menuId);
+              if (target) onSelect(target.key);
+            },
+            anchor: h('button', {
+              type: 'button', className: 'dsh-codex-reasoning-effort-slider-panel-selector',
+              'aria-haspopup': 'menu', 'aria-expanded': open, 'aria-label': t('pickModelTitle'),
+              disabled: disabled || candidates.length === 0,
+              onClick: () => { setOpen(v => !v); setQuery(''); }
+            },
+              h('span', { className: 'dsh-codex-reasoning-effort-slider-panel-selector-label', title: selected ? `${selected.provider}/${selected.model}` : label }, label),
+              Chevron ? h(Chevron, { size: 14 }) : icon('down', true))
+          })
+        : h('select', {
+            className: 'dsh-codex-reasoning-effort-slider-panel-native', 'aria-label': t('pickModelTitle'),
+            value: selectedKey || '', disabled: disabled || candidates.length === 0,
+            onChange: event => onSelect(event.target.value)
+          },
+            h('option', { value: '' }, t('pickModelPlaceholder')),
+            ...candidates.map(c => h('option', { key: c.key, value: c.key }, `${c.modelName} · ${c.providerName}`)));
+      return h('div', { className: 'dsh-codex-reasoning-effort-slider-panel-row' },
+        h('div', { className: 'dsh-codex-reasoning-effort-slider-panel-rowtext' },
+          h('div', { className: 'dsh-codex-reasoning-effort-slider-panel-rowtitle' }, t('pickModelTitle')),
+          h('div', { className: 'dsh-codex-reasoning-effort-slider-panel-rowdesc' }, t('pickModelDesc'))),
+        body);
+    }
+
+    /**
+     * 「按模型单独设置」分组卡片：模型选择器 + 已配置模型 chips + 两行覆盖设置。
+     */
+    function PerModelOverridesGroup({ t, zh, view, disabled }) {
+      const catalog = useSyncExternalStore(modelCatalogStore.subscribe, modelCatalogStore.getSnapshot);
+      const overrides = normalizeModelOverrides(view.value.modelOverrides);
+      const overrideKeys = Object.keys(overrides);
+
+      // 构建选择器候选：目录分组顺序 + 已设置但暂时不在目录里的历史路由（排在「已单独设置」组）。
+      const candidates = [];
+      const knownKeys = new Set();
+      for (const group of catalog.groups) {
+        if (!group || !Array.isArray(group.models)) continue;
+        for (const m of group.models) {
+          if (!m || !m.id) continue;
+          const key = routeOverrideKey(group.id, m.id);
+          knownKeys.add(key);
+          candidates.push({
+            key, menuId: menuModelId(group.id, m.id),
+            provider: group.id, model: m.id,
+            modelName: baseModelName(m.name, m.id),
+            providerName: providerLabel(group) || group.id,
+            reasoning: m.reasoning,
+            hasOverride: Object.prototype.hasOwnProperty.call(overrides, key)
+          });
+        }
+      }
+      for (const key of overrideKeys) {
+        if (knownKeys.has(key)) continue;
+        candidates.push({
+          key, menuId: key, provider: key, model: '',
+          modelName: key, providerName: t('overrideBadge'),
+          reasoning: undefined, hasOverride: true, unavailable: true
+        });
+      }
+
+      const [selectedKey, setSelectedKey] = useState('');
+      // 首次候选就绪后默认选中：已有单独设置的模型优先，其次目录第一个模型。
+      useEffect(() => {
+        if (selectedKey && candidates.some(c => c.key === selectedKey)) return;
+        if (candidates.length === 0) return;
+        setSelectedKey(overrideKeys[0] || candidates[0].key);
+      }, [candidates.length, overrideKeys.join('|')]);
+
+      const selectedCandidate = candidates.find(c => c.key === selectedKey);
+      const currentOverride = selectedKey && overrides[selectedKey]
+        ? overrides[selectedKey] : { maxEffort: 'inherit', defaultEffort: 'inherit' };
+
+      // 档位选项按该模型支持的档位生成，避免给出模型根本不认识的档位；模型未知时退回全量列表。
+      const catalogEfforts = Array.isArray(selectedCandidate?.reasoning?.efforts)
+        ? selectedCandidate.reasoning.efforts.map(e => e.id).filter(Boolean) : [];
+      const modelEffortIds = catalogEfforts.length > 0 ? catalogEfforts : EFFORT_ORDER;
+      const globalMaxLabel = view.value.maxEffort === 'ultra'
+        ? t('noLimit') : effortOptionLabel(view.value.maxEffort, zh);
+      const globalDefaultLabel = view.value.defaultEffort === 'model'
+        ? t('followModel') : effortOptionLabel(view.value.defaultEffort, zh);
+      const inheritText = label => `${t('inheritGlobal')}（${label}）`;
+
+      const maxOptions = [
+        { id: 'inherit', label: inheritText(globalMaxLabel) },
+        ...modelEffortIds.map(id => ({
+          id,
+          label: id === 'ultra' ? (zh ? `不限制 (${effortOptionLabel('ultra', zh)})` : 'Unlimited (ultra)') : effortOptionLabel(id, zh)
+        }))
+      ];
+      const defaultOptions = [
+        { id: 'inherit', label: inheritText(globalDefaultLabel) },
+        { id: 'model', label: t('followModel') },
+        ...modelEffortIds.map(id => ({ id, label: effortOptionLabel(id, zh) }))
+      ];
+
+      const hasOverride = Boolean(selectedKey && overrides[selectedKey]);
+      return h('section', { className: 'dsh-codex-reasoning-effort-slider-panel-group', 'aria-label': t('perModelGroupTitle') },
+        h('h3', { className: 'dsh-codex-reasoning-effort-slider-panel-grouptitle' }, t('perModelGroupTitle')),
+        h('div', { className: 'dsh-codex-reasoning-effort-slider-panel-card' },
+          h(ModelPickerField, {
+            t, candidates, selectedKey, disabled: disabled || !view.writable,
+            onSelect: key => setSelectedKey(key)
+          }),
+          catalog.status === 'loading' || (catalog.status === 'idle' && catalog.canLoad)
+            ? h('div', { className: 'dsh-codex-reasoning-effort-slider-panel-status', style: { padding: '0 16px 12px' } }, t('loadingModels'))
+            : null,
+          catalog.status === 'error'
+            ? h('div', { className: 'dsh-codex-reasoning-effort-slider-panel-status', role: 'alert', style: { padding: '0 16px 12px' } },
+                h('span', { className: 'dsh-codex-reasoning-effort-slider-panel-error' }, t('modelsLoadFailed')),
+                h('button', {
+                  type: 'button', className: 'dsh-codex-reasoning-effort-slider-panel-resetlink',
+                  onClick: () => { void modelCatalogStore.load(true); }
+                }, t('retryModels')))
+            : null,
+          overrideKeys.length > 0
+            ? h('div', { className: 'dsh-codex-reasoning-effort-slider-panel-chips', role: 'group', 'aria-label': t('modelGroupConfigured') },
+                ...overrideKeys.map(key => {
+                  const c = candidates.find(item => item.key === key);
+                  const label = c ? c.modelName : key;
+                  const active = key === selectedKey;
+                  return h('button', {
+                    key, type: 'button', title: key,
+                    className: `dsh-codex-reasoning-effort-slider-panel-chip${active ? ' active' : ''}`,
+                    'aria-pressed': active,
+                    onClick: () => setSelectedKey(key)
+                  }, h('span', { className: 'dsh-codex-reasoning-effort-slider-panel-chip-label' }, label),
+                    active ? icon('check', true) : null);
+                }))
+            : null,
+          selectedCandidate
+            ? h(React.Fragment, null,
+                h(EffortSelectRow, {
+                  field: 'maxEffort', title: t('maxEffortTitle'),
+                  desc: `${t('modelRouteLabel')}：${selectedCandidate.provider}${selectedCandidate.model ? `/${selectedCandidate.model}` : ''}`,
+                  value: currentOverride.maxEffort, options: maxOptions, disabled: disabled || !selectedKey, t,
+                  onPick: (field, next) => view.setModelOverride(selectedKey, { [field]: next })
+                }),
+                h(EffortSelectRow, {
+                  field: 'defaultEffort', title: t('defaultEffortTitle'),
+                  desc: t('perModelDesc'),
+                  value: currentOverride.defaultEffort, options: defaultOptions, disabled: disabled || !selectedKey, t,
+                  onPick: (field, next) => view.setModelOverride(selectedKey, { [field]: next })
+                }),
+                hasOverride
+                  ? h('div', { className: 'dsh-codex-reasoning-effort-slider-panel-row' },
+                      h('div', { className: 'dsh-codex-reasoning-effort-slider-panel-rowtext' },
+                        h('div', { className: 'dsh-codex-reasoning-effort-slider-panel-rowdesc' }, t('overrideBadge'))),
+                      h('button', {
+                        type: 'button', className: 'dsh-codex-reasoning-effort-slider-panel-resetlink',
+                        disabled: disabled, onClick: () => view.clearModelOverride(selectedKey)
+                      }, t('clearModelOverride')))
+                  : null)
+            : h('div', { className: 'dsh-codex-reasoning-effort-slider-panel-status', style: { padding: '0 16px 16px' } },
+                catalog.status === 'error' ? '' : t('loadingModels'))));
+    }
+
+    /**
+     * 设置页主体：官方 section → group → card → row 四层结构（对齐 GeneralSection）。
+     * 同时会被 `settings.section`（设置左侧导航）与插件管理页的 `settings.section.view`
+     * （`module` 匹配行/包时自动认领）渲染。
+     */
+    function ReasoningPanel({ t: ownerT }) {
+      const t = typeof ownerT === 'function' ? ownerT : key => key;
+      const view = useEffortSettingsView();
+      ensureStyles();
+      const zh = isZhLocale(t);
+      const { value, writable, busy, failed, savedTick, mode } = view;
+      const disabled = !writable || busy;
+      const defaultEffort = normalizeDefaultSetting(value.defaultEffort);
+      const maxEffort = normalizeEffortSetting(value.maxEffort, 'ultra');
+      const subagentMaxEffort = normalizeEffortSetting(value.subagentMaxEffort, 'ultra');
+
+      const ceilingOptions = EFFORT_ORDER.map(id => ({ id, label: effortOptionLabel(id, zh) }));
+      const limitOptions = [
+        ...EFFORT_ORDER.filter(id => id !== 'ultra').map(id => ({ id, label: effortOptionLabel(id, zh) })),
+        { id: 'ultra', label: zh ? `不限制 (${effortOptionLabel('ultra', zh)})` : 'Unlimited (ultra)' }
+      ];
+      const defaultOptions = [
+        { id: 'model', label: t('followModel') },
+        ...ceilingOptions
+      ];
+      const defaultAboveCap = defaultEffort !== 'model' && maxEffort !== 'ultra'
+        && EFFORT_ORDER.indexOf(defaultEffort) > EFFORT_ORDER.indexOf(maxEffort);
+      const showReset = defaultEffort !== 'model' || maxEffort !== 'ultra' || subagentMaxEffort !== 'ultra'
+        || Object.keys(normalizeModelOverrides(value.modelOverrides)).length > 0;
+
+      let statusText = '';
+      if (failed) statusText = t('panelSaveFailed');
+      else if (busy) statusText = t('panelSaving');
+      else if (savedTick) statusText = mode === 'host' ? t('panelSaved') : (zh ? '已应用到选择器' : 'Applied to model picker');
+      else if (defaultAboveCap) {
+        statusText = zh ? '提示：默认档位高于最高档位，实际会按最高档位封顶生效。' : 'Note: default effort exceeds maximum effort; the maximum cap applies.';
+      } else if (mode === 'local') {
+        statusText = zh
+          ? '已即时作用于模型选择器。重启一次 DSH 后自动转入全局配置，启用后台强制限流与新会话自动默认档位。'
+          : 'Applied to the model picker now. Restart DSH once to persist globally and enforce ceilings in the Host.';
+      }
+
+      return h('div', { className: 'dsh-codex-reasoning-effort-slider-panel' },
+        h('h2', { className: 'dsh-codex-reasoning-effort-slider-panel-title-h2' }, t('panelTitle')),
+        h('section', { className: 'dsh-codex-reasoning-effort-slider-panel-group', 'aria-label': t('groupTitle') },
+          h('h3', { className: 'dsh-codex-reasoning-effort-slider-panel-grouptitle' }, t('groupTitle')),
+          h('div', { className: 'dsh-codex-reasoning-effort-slider-panel-card' },
+            h(EffortSelectRow, {
+              field: 'maxEffort', title: t('maxEffortTitle'), desc: t('maxEffortDesc'),
+              value: maxEffort, options: limitOptions, disabled, t,
+              onPick: (field, next) => view.set(field, next)
+            }),
+            h(EffortSelectRow, {
+              field: 'defaultEffort', title: t('defaultEffortTitle'), desc: t('defaultEffortDesc'),
+              value: defaultEffort, options: defaultOptions, disabled, t,
+              onPick: (field, next) => view.set(field, next)
+            }),
+            h(EffortSelectRow, {
+              field: 'subagentMaxEffort', title: t('subagentMaxEffortTitle'), desc: t('subagentMaxEffortDesc'),
+              value: subagentMaxEffort, options: limitOptions, disabled, t,
+              onPick: (field, next) => view.set(field, next)
+            }))),
+        // 第二组：按模型单独设置（带模型选择器）。
+        h(PerModelOverridesGroup, { t, zh, view, disabled }),
+        // 整个面板统一的状态提示与「恢复默认」。
+        h('div', {
+          className: 'dsh-codex-reasoning-effort-slider-panel-status',
+          role: failed ? 'alert' : 'status',
+          style: { justifyContent: 'space-between', marginTop: -18 }
+        },
+          h('span', failed ? { className: 'dsh-codex-reasoning-effort-slider-panel-error' } : null, statusText),
+          showReset && !disabled ? h('button', {
+            type: 'button', className: 'dsh-codex-reasoning-effort-slider-panel-resetlink',
+            onClick: () => view.resetAll()
+          }, t('panelResetRow')) : null));
+    }
+
+    /** 设置左侧导航的图标：优先官方 IconSlidersTwoOutlineMedium，拿不到用自绘三线滑块 SVG。 */
+    function ReasoningNavIcon({ size = 16, active }) {
+      const Icon = uiPrim && uiPrim.IconSlidersTwoOutlineMedium;
+      if (Icon) return h(Icon, { size });
+      return h('svg', { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
+        h('path', { d: 'M2 4.5h12M2 8h12M2 11.5h12', stroke: 'currentColor', 'stroke-width': 1.3, 'stroke-linecap': 'round' }),
+        h('circle', { cx: 10.5, cy: 4.5, r: 1.8, fill: active ? 'var(--dsw-alias-label-primary)' : 'var(--dsw-alias-bg-layer-1)', stroke: 'currentColor', 'stroke-width': 1.3 }),
+        h('circle', { cx: 5.5, cy: 8, r: 1.8, fill: active ? 'var(--dsw-alias-label-primary)' : 'var(--dsw-alias-bg-layer-1)', stroke: 'currentColor', 'stroke-width': 1.3 }),
+        h('circle', { cx: 9, cy: 11.5, r: 1.8, fill: active ? 'var(--dsw-alias-label-primary)' : 'var(--dsw-alias-bg-layer-1)', stroke: 'currentColor', 'stroke-width': 1.3 }));
+    }
+
     return {
       // 只声明真正用到的服务。原来的 remote / remote.session 是从上游模板抄来的硬依赖，
       // 全文件一次都没用过（RPC 走 ctx.get('connection') 惰性取）；而 cordis 的插件级
@@ -1245,9 +2160,62 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         codexCtx = ctx;
         // 跨插件只读/写订阅插件的 preferences，不复制它的状态机。
-        codexRpc = ctx.get('connection')?.rpc ?? null;
+        codexRpc = ctx.get?.('connection')?.rpc ?? null;
+        // 官方平台预置组件懒加载：包缺失时仅影响下拉样式（回落原生 select），
+        // 绝不在模块顶层抛错导致 web boot 失败。
+        try { uiPrim = require('@deepseek-ai/dsh-client-ui-primitives'); } catch (e) { uiPrim = null; }
         ensureStyles();
         ctx.effect(() => ctx.locale.register(NS, { zh, en }));
+        // 「推理强度」设置面板立即注册进官方 settings.section（左侧导航「模型」下方），
+        // 同时在插件管理页按 module 归属显示「配置」入口。
+        // configForms 通过可选子 fiber 懒接入：接入前先用本地暂存驱动滑块，接入后自动同步/迁移。
+        ctx.slots.inject('settings.section', () => ctx.slots.register({
+          name: 'settings.section',
+          id: SECTION_ID,
+          order: 12,
+          label: () => ctx.locale.bind(NS)('panelNav'),
+          locale: NS,
+          module: SECTION_MODULE
+        }, ReasoningPanel));
+        ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
+          name: 'settings.section.icon',
+          id: SECTION_ID,
+          order: 12
+        }, ReasoningNavIcon));
+        // 先把本地暂存读进 store 并订阅，保证设置面板与选择器立即可用。
+        effortPrefsStore.attach();
+        ctx.effect(() => () => { effortPrefsStore.detach(); effortConfigForm = null; }, 'dsh-codex-reasoning-effort-slider: prefs cleanup');
+        ctx.inject(['configForms'], sub => {
+          sub.effect(() => {
+            effortConfigForm = sub.configForms.get(HOST_ENTRY_ID);
+            effortPrefsStore.rebind();
+            return undefined;
+          }, 'dsh-codex-reasoning-effort-slider: configForms bridge');
+        });
+        // 模型选择器的全量目录：通过可选子 fiber 拿 remote.models.catalog()，
+        // 声明在子 fiber 内不拖慢主滑块插件激活；订阅 llm/adapters-updated 自动刷新。
+        ctx.inject(['remote', 'remote.models'], sub => {
+          sub.effect(() => {
+            const modelsApi = sub.remote?.models;
+            const catalogFn = modelsApi?.catalog;
+            if (typeof catalogFn !== 'function') return undefined;
+            modelCatalogStore.setLoader(async () => {
+              const response = await catalogFn.call(modelsApi);
+              if (!response?.ok) throw new Error(response?.error?.message || 'models.catalog failed');
+              return response.value?.groups || [];
+            });
+            let off = null;
+            try {
+              off = sub.remote.$on?.('llm/adapters-updated', () => {
+                if (modelCatalogStore.getSnapshot().status === 'ready') void modelCatalogStore.load(true);
+              });
+            } catch (e) { /* ignore */ }
+            return () => {
+              modelCatalogStore.setLoader(null);
+              if (typeof off === 'function') { try { off(); } catch (e) { /* ignore */ } }
+            };
+          }, 'dsh-codex-reasoning-effort-slider: model catalog for settings');
+        });
         // 设置 → 通用：分类方式。order 32 紧跟 vision-model(31)，不挤占官方行。
         ctx.slots.inject('settings.general.item', () => ctx.slots.register({
           name: 'settings.general.item',
@@ -1305,7 +2273,7 @@ window.__ModuleLoader__.load({
             try {
               const directory = ctx.modelDirectories.directoryFor(sessionId);
               return {
-                available, directory: directory.store, teamControls,
+                available, directory: directory.store, teamControls, isModelChild: false,
                 load: () => { if (available) directory.load().catch(() => {}); },
                 select: selection => available ? directory.select(selection) : Promise.resolve(undefined)
               };

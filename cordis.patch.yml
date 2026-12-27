@@ -2,6 +2,15 @@
     - id: dsh-codex-reasoning-effort-slider
       name: '@jipika/dsh-codex-effort-slider'
       config:
-        # 子代理最高推理强度：off / minimal / low / medium / high / xhigh / max / ultra
-        # ultra = 不限制（默认）。也可在 设置 → 插件 里改。
+        # 推理强度偏好已改为 .volatile()，在插件自带设置面板里实时修改、即时生效：
+        #   设置 → 推理强度（左侧导航「推理强度」页）
+        #   或 插件 → @jipika/dsh-codex-effort-slider → 推理强度面板
+        # defaultEffort: model / off / minimal / low / medium / high / xhigh / max / ultra
+        #   model = 跟随模型自身默认（新建或尚未手选档位的会话生效）
+        # maxEffort / subagentMaxEffort: off / minimal / low / medium / high / xhigh / max / ultra
+        #   ultra = 不限制（默认）
+        defaultEffort: model
+        maxEffort: ultra
         subagentMaxEffort: ultra
+        # 按模型单独覆盖（键为 provider/model，inherit = 继承上方全局设置），也可在面板里用模型选择器设置：
+        modelOverrides: {}

@@ -44,7 +44,7 @@
     "dsh": ">=0.2.1-rc.2 <1.0.0"
   },
   "scripts": {
-    "test": "node test/model-key.mjs && node test/provider-label.mjs && node test/family-key.mjs && node test/same-model.mjs"
+    "test": "node test/model-key.mjs && node test/provider-label.mjs && node test/family-key.mjs && node test/same-model.mjs && node test/provider-height.mjs && node test/effort-policy.mjs && node test/client-effort-prefs.mjs"
   },
   "repository": {
     "type": "git",
