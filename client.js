@@ -1154,53 +1154,24 @@ window.__ModuleLoader__.load({
         if (available) load();
       }, [available, load]);
       // ── 客户端即时默认档 / 上限同步 ────────────────────────────────────
-      // 即便 host 还没重启（仍是旧 index.js），也能做到：
-      //   ① 打开滑块看到的就是默认档（而非从上次选择/配置继承来的 max）；
-      //   ② 当前档位高于「最高推理档位」时，自动压回上限内（发消息前已落进 session 选择）。
-      // 约束：每个会话最多自动写一次；用户在本地手动选过档位后绝不再抢改。
       const modelSelectionProjection = useProjection ? useProjection('modelSelection') : undefined;
-      // 追踪「当前会话 + 路由」：新会话首次进入、或切换模型（路由变化）时允许自动同步一次；
-      // 用户在滑块里手动选档（非插件自己写的目标档）后锁定，绝不再抢改。
-      const autoStateRef = useRef({ sessionId: null, routeKey: '', done: false, lastAutoEff: undefined });
+      const autoStateRef = useRef(null);
       useEffect(() => {
-        if (autoStateRef.current.sessionId !== sessionId) {
-          autoStateRef.current = { sessionId, routeKey: '', done: false, lastAutoEff: undefined };
-        }
+        if (autoStateRef.current?.sessionId !== sessionId) autoStateRef.current = null;
         if (!available || disabled || isModelChild || !selection || !model) return;
-        if (!model.reasoning?.efforts?.length) return;
-        const routeKey = `${selection.provider}/${selection.model}`;
-        const currentEff = selection.reasoningEffort;
-        const cappedEff = filterEffortsByCeiling(model.reasoning.efforts, mainCeiling);
-        const exceedsCapNow = currentEff !== undefined && mainCeiling !== 'ultra'
-          && effortRank(currentEff) > effortRank(mainCeiling) && cappedEff.length > 0;
+        // 等待会话投影和模型目录就绪，不用正在提交的临时选择判断是否换了模型。
+        if (!modelSelectionProjection || state.pending || state.status !== 'ready') return;
+        const previous = autoStateRef.current?.selection;
+        autoStateRef.current = { sessionId, selection };
 
-        // 用户手动在滑块里选了档（currentEff 变化且既不是上次自动写入的值）：
-        // 标记本次挂载不再自动改档（但下方 chooseEffort 也负责锁闩，双保险）。
-        if (autoStateRef.current.routeKey === routeKey && autoStateRef.current.done
-          && currentEff !== autoStateRef.current.lastAutoEff && !exceedsCapNow) return;
-
-        const routeChanged = autoStateRef.current.routeKey !== routeKey;
-        if (autoStateRef.current.done && !routeChanged) {
-          // 同一路由下：只在超上限需要压回时才动作。
-          if (!exceedsCapNow) return;
-        }
-        const lastUsed = modelSelectionProjection?.lastUsed ?? null;
-        // 换模型（routeChanged）视为对新路由应用默认档；同会话首次未跑过请求也算 untouched。
-        const shouldApplyDefaultNow = !autoStateRef.current.done || routeChanged
-          ? (routeChanged || modelSelectionProjection === undefined || lastUsed === null)
-          : false;
-        const targetDefault = shouldApplyDefaultNow ? preferredEffortForModel(model, activeDefaultEffort, mainCeiling) : undefined;
-
-        let nextEff = currentEff;
-        if (targetDefault !== undefined && targetDefault !== currentEff) {
-          nextEff = targetDefault;
-        } else if (exceedsCapNow) {
-          nextEff = cappedEff[cappedEff.length - 1].id;
-        }
-        autoStateRef.current = { sessionId, routeKey, done: true, lastAutoEff: nextEff };
-        if (nextEff === undefined || nextEff === currentEff) return;
+        // 首次挂载或切回旧会话不是换模型。next 还包含首条消息发送前的手选档位。
+        const applyDefault = previous
+          ? previous.provider !== selection.provider || previous.model !== selection.model
+          : modelSelectionProjection.lastUsed === null && modelSelectionProjection.next === null;
+        const nextEff = applyDefault ? fallbackTarget : exceedsCap ? savedEffort : undefined;
+        if (nextEff === undefined || nextEff === selection.reasoningEffort) return;
         void select({ ...selection, reasoningEffort: nextEff }).catch(() => { /* 失败静默：滑块照常可手选 */ });
-      }, [available, disabled, isModelChild, sessionId, selection?.provider, selection?.model, selection?.reasoningEffort, model?.id, model?.reasoning?.defaultEffort, activeDefaultEffort, mainCeiling, modelSelectionProjection?.lastUsed, select]);
+      }, [available, disabled, isModelChild, sessionId, selection, model, state.pending, state.status, modelSelectionProjection, fallbackTarget, exceedsCap, savedEffort, select]);
       // 面板每次打开都刷新一次：模型目录与速度设置都可能被别处改过。
       useEffect(() => {
         if (open) void codexSpeedStore.load();
@@ -1286,8 +1257,8 @@ window.__ModuleLoader__.load({
       }
       function chooseEffort(id) {
         if (!selection || disabled || busyRef.current || !efforts.some(e => e.id === id)) return;
-        // 用户手动点滑块后，本次挂载不再自动注入默认档（仅保留硬上限由 host 执行）。
-        autoStateRef.current.done = true;
+        // 即使投影还在加载，也不要再给手选过的模型注入默认档。
+        autoStateRef.current = { sessionId, selection };
         showEffort(id);
         // 与官方席位一致：提交成功后收起菜单。
         if (id !== savedEffort) void commit({ ...selection, reasoningEffort: id }).then(ok => { if (ok) close(); });

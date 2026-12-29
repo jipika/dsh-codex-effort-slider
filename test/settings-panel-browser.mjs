@@ -177,6 +177,37 @@ try {
   const results = { assertions: [], screenshots: [] };
   const check = (cond, msg) => { if (!cond) throw new Error('断言失败: ' + msg); results.assertions.push('PASS: ' + msg); };
 
+  // 默认 low：已使用、首条消息前手选、切回和重新挂载均不能写回默认值。
+  const restored = await page.evaluate(() => {
+    const original = window.__dirState;
+    const seat = window.__slots.seat;
+    const groups = structuredClone(original.groups);
+    groups[0].models[0].reasoning.defaultEffort = 'low';
+    const show = (sessionId, effort, mode) => {
+      const current = { ...original.current, reasoningEffort: effort };
+      const projection = mode === 'loading' ? undefined : {
+        lastUsed: mode === 'unsent' ? null : current, next: current
+      };
+      window.__dirState = { ...original, current, groups };
+      const element = React.createElement(seat.component, {
+        ...seat.opts.inject(sessionId), sessionId, t: key => key,
+        useProjection: key => key === 'modelSelection' ? projection : undefined
+      });
+      ReactDOM.flushSync(() => window.__root.render(element));
+      return window.__dirState.current.reasoningEffort;
+    };
+    window.__mount(null);
+    const values = [show('A', 'xhigh'), show('B', 'high', 'unsent'),
+      show('A', 'xhigh', 'loading'), show('A', 'xhigh')];
+    window.__mount(null);
+    values.push(show('A', 'xhigh'));
+    window.__mount(null);
+    window.__dirState = original;
+    return { values, writes: window.__selectCalls.splice(0) };
+  });
+  check(restored.writes.length === 0 && restored.values.join() === 'xhigh,high,xhigh,xhigh,xhigh',
+    `切回、重挂载和未发送的会话保留手选档位，不发起选择请求：${JSON.stringify(restored)}`);
+
   // ── 场景 A：host 命名空间已就绪（重启后状态）──
   const t = key => key; // 先用英文占位测组件逻辑
   await page.evaluate(() => {
